@@ -9,6 +9,8 @@ var rng := RandomNumberGenerator.new()
 var cars: Array[Vehicle] = []
 var reserved := {}
 var target: int
+var zones: Array = []
+var speed_factor := 1.0
 var serial := 0
 var finished := 0
 var total_time := 0.0
@@ -108,10 +110,28 @@ func straight_step(v: Vehicle, dt: float):
 				passing = true
 		if absf(across-(1-2*v.lane)*roads.LANE) < 2.9 and absf(along) < spacing+16:
 			can_change = false
+	var limit = v.cruise*speed_factor
+	if local:
+		for zone in zones:
+			var delta = zone.center-v.position
+			if delta.length() < zone.radius:
+				can_change = false
+				limit = minf(limit,zone.limit)
+			if d.x == 0:
+				continue
+			var lane_dist = absf(delta.z)
+			if zone.stop and lane_dist < (7.5 if zone.full else 2.8) and delta.dot(d) > 0:
+				gap = minf(gap,delta.dot(d)-v.length/2-15)
+			if zone.yielding and d.x > 0 and absf(zone.mid.z-v.position.z-1.8) < 1.7:
+				var to_unit = zone.unit_x-v.position.x
+				if to_unit > 0 and to_unit < 44:
+					gap = minf(gap,to_unit-4-v.length/2)
+				if absf(to_unit) < v.length/2+5:
+					can_change = false
+
 	if can_change and passing:
 		v.lane = 1-v.lane
 		v.changed = true
-	var limit = v.cruise
 	if junction:
 		var line = v.remaining-roads.STOP-v.length*0.5
 		var go = not v.blocked and lights.light(k,d.x != 0) == lights.GREEN and not reserved.has(k)
@@ -151,7 +171,7 @@ func turn_step(v: Vehicle, dt: float):
 	var k = v.route[v.index]
 	var end = v.turn.get_baked_length()
 	var out = (roads.world(v.route[v.index+1])-roads.world(k)).normalized()
-	v.travel += v.drive(dt,100,7.5)
+	v.travel += v.drive(dt,100,7.5*speed_factor)
 	if v.travel < 0:
 		v.position = v.turn.get_point_position(0)+v.direction*v.travel
 	elif v.travel < end:

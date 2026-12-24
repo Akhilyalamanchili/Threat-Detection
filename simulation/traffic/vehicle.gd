@@ -38,6 +38,7 @@ func _init(id: int, type: String, profile: float):
 	cruise = spec[2]*profile
 	accel = spec[3]*profile
 	sync_to_physics = false
+	add_to_group("sensor_candidates")
 	collision_layer = 2
 	var collider = CollisionShape3D.new()
 	collider.shape = BoxShape3D.new()

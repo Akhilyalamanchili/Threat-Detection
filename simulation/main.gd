@@ -4,6 +4,10 @@ const Simulation = preload("res://world/simulation.gd")
 const Hud = preload("res://ui/hud.gd")
 const VIEWS = ["Central junction","District overview","Eastern circle","Street level"]
 const SPEEDS = [0.25,0.5,1.0,2.0,4.0]
+var atmosphere = preload("res://scenarios/atmosphere.gd").new()
+var panel = preload("res://ui/scenarios.gd").new()
+var network
+var monitors = preload("res://ui/monitors.gd").new()
 var sim: Simulation
 var camera = Camera3D.new()
 var hud = Hud.new()
@@ -51,11 +55,17 @@ func _ready():
 	sun.directional_shadow_max_distance = 195
 	sun.shadow_bias = 0.045
 	add_child(sun)
+	add_child(atmosphere)
+	atmosphere.setup(env,sun)
 	camera.fov = 50
 	camera.far = 900
 	add_child(camera)
 	add_child(hud)
 	reset()
+	add_child(panel)
+	panel.setup(self)
+	add_child(monitors)
+	monitors.setup(self)
 	preset(0)
 
 func reset():
@@ -64,14 +74,22 @@ func reset():
 	sim = Simulation.new()
 	add_child(sim)
 	sim.setup(config)
+	network = preload("res://sensors/network.gd").new()
+	sim.add_child(network)
+	network.setup(sim)
+	monitors.reset()
+	sim.scenarios.started.connect(panel.show_event)
+	panel.index = 0
 	fraction = 0.0
 
 func preset(i: int):
 	view = i
+	for cam in network.cameras:
+		cam.debug_mesh.visible = false
 	center = [Vector3.ZERO,Vector3.ZERO,sim.roads.world(sim.roads.circle),Vector3(0,1.4,0)][i]
 	yaw = [0.44,0.42,0.12,0.145][i]
 	pitch = [0.66,1.06,0.89,0.055][i]
-	radius = [78.0,sim.roads.spacing*3.65,68.0,31.0][i]
+	radius = [78.0,sim.roads.spacing*4.15,68.0,31.0][i]
 	orient()
 
 func orient():
@@ -92,20 +110,26 @@ func _process(dt):
 	if move.length_squared() > 0:
 		center += move.rotated(Vector3.UP,yaw)*dt*radius*0.48
 		orient()
+	atmosphere.update(sim.scenarios,center)
+	network.update()
+	monitors.update(dt)
 	ui_time -= dt
 	if ui_time <= 0:
-		hud.update(sim,paused,SPEEDS[speed],VIEWS[view])
+		hud.update(sim,paused,SPEEDS[speed],VIEWS[view] if view >= 0 else ("Incident view" if view == -1 else "Coverage  ·  V to hide"))
+		panel.refresh()
 		ui_time = 0.2
 
 func _unhandled_input(event):
 	if event is InputEventKey and event.pressed and not event.echo:
+		monitors.key(event.keycode)
 		match event.keycode:
 			KEY_1,KEY_2,KEY_3,KEY_4: preset(event.keycode-KEY_1)
 			KEY_SPACE: paused = not paused
 			KEY_N:
 				paused = true
 				sim.step()
-			KEY_R: reset()
+			KEY_R: panel.reset_run()
+			KEY_P: panel.card.visible = not panel.card.visible
 			KEY_H: hud.visible = not hud.visible
 			KEY_MINUS,KEY_KP_SUBTRACT: speed = maxi(0,speed-1)
 			KEY_EQUAL,KEY_PLUS,KEY_KP_ADD: speed = mini(SPEEDS.size()-1,speed+1)

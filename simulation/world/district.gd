@@ -168,6 +168,12 @@ func tree(p: Vector3):
 		var offset = Vector3(sin(j*2.1),0.54*j,cos(j*2.1))
 		m.part(p+Vector3.UP*h+offset,Vector3(3.9,4.5,3.9),["46734e","649148","83a453"][j],"ball")
 	solid(p+Vector3.UP*2,Vector3(0.36,4,0.36))
+	# Approximate canopy for the abstract sensor ray test.
+	var crown = CollisionShape3D.new()
+	crown.shape = SphereShape3D.new()
+	crown.shape.radius = 2.45
+	crown.position = p+Vector3.UP*(h+0.5)
+	add_child(crown)
 
 func park(c: Vector3):
 	var span = s-23

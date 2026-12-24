@@ -8,6 +8,7 @@ const Fleet = preload("res://traffic/fleet.gd")
 const Walkers = preload("res://traffic/walkers.gd")
 const District = preload("res://world/district.gd")
 const Models = preload("res://world/models.gd")
+var scenarios = preload("res://scenarios/director.gd").new()
 var roads: Roads
 var signals: Signals
 var fleet: Fleet
@@ -38,11 +39,14 @@ func setup(config: Dictionary, visual := true):
 	walkers = Walkers.new()
 	add_child(walkers)
 	walkers.setup(roads,signals,fleet,models,config)
+	add_child(scenarios)
+	scenarios.setup(self,config)
 
 func step():
 	tick += 1
 	seconds = float(tick)/hz
 	signals.advance(seconds)
+	scenarios.step()
 	fleet.tick(1.0/hz)
 	if tick%walk_interval == 0:
 		walkers.tick(float(walk_interval)/hz)

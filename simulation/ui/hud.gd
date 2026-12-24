@@ -36,7 +36,7 @@ func _ready():
 	status = label(right,Vector2(20,12),"",16,"75ead3")
 	counters = label(right,Vector2(20,40),"",18)
 	var bar = panel(Vector2(123,824),Vector2(1194,50))
-	help = label(bar,Vector2(18,13),"1–4   Views       Drag   Orbit       Scroll   Zoom       WASD   Pan       Space   Pause       N   Step       ±   Speed       R   Reset       H   Hide",16)
+	help = label(bar,Vector2(18,13),"1–4   Views       Drag   Orbit       Scroll   Zoom       WASD   Pan       Space   Pause       N   Step       ±   Speed       P   Panel       H   Hide",16)
 
 func update(sim, paused: bool, speed: float, view: String):
 	place.text = view

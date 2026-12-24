@@ -15,6 +15,7 @@ var people: Array[Walker] = []
 var signals
 var fleet
 var crossings := 0
+var hazards: Array = []
 
 func setup(roads, lights, vehicles, assets, cfg: Dictionary):
 	signals = lights
@@ -23,6 +24,7 @@ func setup(roads, lights, vehicles, assets, cfg: Dictionary):
 	rng.seed = int(cfg.seed)+2
 	for i in int(cfg.pedestrians):
 		var p = Walker.new()
+		p.add_to_group("sensor_candidates")
 		p.uid = i+1
 		p.sync_to_physics = false
 		p.collision_layer = 4
@@ -60,10 +62,20 @@ func tick(dt: float):
 			if not signals.can_cross(p.junction) or fleet.reserved.has(p.junction):
 				continue
 			p.moving = true
+		var pace = p.pace
+		if not p.crossing:
+			for hazard in hazards:
+				if p.position.distance_to(hazard) < 24:
+					pace = 3.6
+					if (p.finish-p.position).dot(hazard-p.position) > 0:
+						var previous = p.start
+						p.start = p.finish
+						p.finish = previous
+					break
 		var d = p.finish-p.position
 		p.rotation.y = atan2(-d.z,d.x)
-		p.position = p.position.move_toward(p.finish,p.pace*dt)
-		p.stride += dt*p.pace*6
+		p.position = p.position.move_toward(p.finish,pace*dt)
+		p.stride += dt*pace*6
 		if p.legs:
 			p.legs[0].rotation.z = sin(p.stride)*0.48
 			p.legs[1].rotation.z = -p.legs[0].rotation.z
