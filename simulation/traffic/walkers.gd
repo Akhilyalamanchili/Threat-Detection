@@ -10,6 +10,14 @@ class Walker extends AnimatableBody3D:
 	var pace: float
 	var stride := 0.0
 	var legs: Array = []
+	var arms: Array = []
+
+	func walk(swing: float):
+		if legs:
+			legs[0].rotation.z = swing
+			legs[1].rotation.z = -swing
+			arms[0].rotation.z = -swing*0.78
+			arms[1].rotation.z = swing*0.78
 
 var people: Array[Walker] = []
 var signals
@@ -76,13 +84,12 @@ func tick(dt: float):
 		p.rotation.y = atan2(-d.z,d.x)
 		p.position = p.position.move_toward(p.finish,pace*dt)
 		p.stride += dt*pace*6
-		if p.legs:
-			p.legs[0].rotation.z = sin(p.stride)*0.48
-			p.legs[1].rotation.z = -p.legs[0].rotation.z
+		p.walk(sin(p.stride)*0.42)
 		if p.position == p.finish:
 			var tmp = p.finish
 			p.finish = p.start
 			p.start = tmp
 			if p.crossing:
 				p.moving = false
+				p.walk(0.0)
 				crossings += 1

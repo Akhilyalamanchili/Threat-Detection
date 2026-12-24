@@ -14,6 +14,7 @@ var signals: Signals
 var fleet: Fleet
 var walkers: Walkers
 var district: District
+var run_id = "%d-%d-%d" % [Time.get_unix_time_from_system(),OS.get_process_id(),Time.get_ticks_usec()]
 var tick := 0
 var seconds := 0.0
 var hz: int

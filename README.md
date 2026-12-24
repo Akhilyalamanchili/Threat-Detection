@@ -11,6 +11,8 @@ From the repository root on Linux, run `./run.sh`. The launcher uses the local, 
 | Control | Action |
 | --- | --- |
 | 1 / 2 / 3 / 4 | Central junction / overview / roundabout / street level |
+| 5 / 6 / 7 | Follow a vehicle from behind / in front / alongside |
+| F | Follow the next vehicle |
 | Left drag, wheel | Orbit and zoom |
 | WASD or arrows | Pan |
 | Space / N | Pause or resume / pause and advance one tick |
@@ -18,6 +20,10 @@ From the repository root on Linux, run `./run.sh`. The launcher uses the local, 
 | P | Show or hide the scenario controls |
 | C / Tab | Open or close camera feeds / next feed |
 | R / H | Reset the run and clear its replay history / toggle the display |
+
+Press **5** to follow a moving vehicle, drag horizontally to orbit and scroll to zoom. Press **6** or **7** to keep the same vehicle in view from another angle. The observer switches targets when a vehicle leaves the district. Press **1** through **4** to return to free navigation. Use **H** for an unobstructed view.
+
+[See the vehicle and lighting previews](docs/vehicle-views.jpg)
 
 Watch the central crossing for a full 66-second cycle to see the pedestrian interval. The HUD counts active vehicles, all pedestrians, stopped vehicles and completed trips. Vehicles leave at boundaries and spawn as entry space permits.
 
@@ -44,7 +50,18 @@ Press **C** for the camera wall or **2** for the district map with clickable cam
 - **Abstract mode** switches all cameras to anonymous image-plane points. Orange denotes vehicles and teal denotes people. **Pixel mode** restores rendered video. The abstract mode uses simulated visibility, not a trained detector.
 - Tune [cameras.json](simulation/config/cameras.json) for resolution, range, pose, frame rate, latency, reliability and PTZ bounds. Placements assume the default map. If moving landmarks, update the associated mount and aim coordinates.
 
-C08 uses false colour from visible brightness. It cannot measure heat. Weather, noise, motion smear and compression are approximate visual effects. Local recording is a rolling six-frame memory buffer per camera, discarded on reset or mode change.
+### Full HD capture
+
+All eight feeds render natively at 1920 × 1080 with 4× MSAA. They sample at 5–8 Hz according to the sensor settings, independently of the monitor refresh rate. Press **Z** in an enlarged view to fill the window. The monitor scales the image to fit. Export the original pixels for vision work.
+
+[Open a full-resolution PNG exported from C02](docs/camera-frame.png)
+
+- **Save PNG** exports the most recent delivered frame from the selected camera. **Burst** exports up to the last six delivered frames. The number on the button shows how many are available.
+- **Folder** opens the captures directory. Each export gets a separate folder under `user://captures/` containing lossless RGB PNGs and `frames.jsonl`. Files remain on disk after resetting the scene.
+- Clean RGB is the default. **Sensor FX** switches on simulated sensor noise, smear, glare and compression artifacts, plus C06 low-light enhancement and C08 false colour. C08 cannot measure heat. Choose **Clean RGB** to disable these effects. Environmental conditions, including rain, fog and darkness, remain visible.
+- Changing modes clears the rolling buffers. Export requires a live pixel feed. A paused simulation can still export its last delivered frame.
+
+These are synthetic, unlabeled images. For supervised training, annotate visible targets separately. An incident in the world may be hidden or outside a particular camera’s view. Split training and validation by run or scene to avoid adjacent frames appearing in both sets. Validate on representative real footage before drawing conclusions about real-camera performance.
 
 ## Phase 2 · Try an incident
 
@@ -78,17 +95,35 @@ Run these three short checks from the root with Godot 4.4.1.
 ./run.sh --headless --script res://tests/scenarios.gd
 ./run.sh --headless --script res://tests/cameras.gd
 
-# Optional longer Phase 1 checks
+# Longer checks and graphical previews
+./run.sh --script res://tests/frames.gd
+./run.sh --script res://tests/angles.gd
+./run.sh --headless --script res://tests/traffic.gd -- --seed=305
 ./run.sh --headless --script res://tests/traffic.gd
 ./run.sh --script res://tests/benchmark.gd -- --capture
 ```
 
 The first three tests exit nonzero on failed checks. The benchmark opens a graphical window, warms up for 1.5 s and measures 400 frames in the central view at normal speed. Omit `-- --capture` to skip the four PNGs in the printed Godot user-data directory.
 
-The original Phase 1 traffic test ran 120 simulated seconds in about 14 wall seconds without rendering. It recorded 75 completed trips, 19 pedestrian crossings, 26 vehicles changing lanes and a peak of 64 stopped vehicles. It checked signal entry every tick and vehicle footprints and crossing conflicts twice per simulated second. No violations were observed. Sampling can miss brief contacts. The graphical benchmark averaged 71.9 FPS and 30.0 ticks/s at 1280 × 800 on an RTX 3050 Laptop GPU. This measures one spectator view.
+The graphical frame test checks all eight raw feeds, exports a six-frame burst and a single PNG, compares exported RGB bytes with the sensor images and exercises the optional sensor effects. It leaves test captures in the captures directory.
+
+The angle test saves 14 PNGs in Godot’s user-data directory. The images cover three vehicle tracking angles, four other vehicle types, four city views, rain, night and the CCTV wall. The test also checks that all eight sensors deliver an image. Review the files visually for clipping, lighting and framing.
+
+### Traffic verification
+
+Each run below covers 120 seconds at 30 simulation ticks per second on the default district, changing only the seed. The lane-change column counts distinct vehicles observed changing lanes.
+
+| Seed | Trips completed | Pedestrian crossings | Vehicles changing lanes | Peak stopped |
+|---|---:|---:|---:|---:|
+| 1357 | 76 | 19 | 31 | 60 |
+| 305 | 60 | 27 | 27 | 63 |
+| 60 | 71 | 27 | 26 | 64 |
+| 913 | 64 | 26 | 24 | 59 |
+
+All four runs passed the signal-entry check on every tick and the vehicle footprint and crossing conflict checks every 15 ticks. Sampling can miss brief contacts. These tests exercise ordinary traffic with scripted incidents disabled. In a short RTX 3050 Laptop GPU check, the monitor wall averaged approximately 72 display FPS with eight Full HD sensors running at their configured sample rates.
 
 ## Scope
 
-This is a stylized procedural district with a fixed grid topology. The one-way flyover and service lane have independent boundary traffic and no ramps into the grid. The simulation uses kinematic movement with collision shapes, conservative single-vehicle junction reservations and simple passing rules. Walking agents follow sidewalk or crossing segments. Phase 2 uses scripted crash approaches, local emergency dispatch and approximate fire growth and suppression. Responders enter the selected road segment and use a scheduled arrival time. Overlapping scripted actors and ordinary traffic can clip. The scene does not model impact forces, damage, crowd navigation or calibrated real-world traffic volumes. Generated geometry can be replaced as art assets become available.
+This is a stylized procedural district with a fixed grid topology. The one-way flyover and service lane have independent boundary traffic and no ramps into the grid. The simulation uses kinematic movement with collision shapes, lane-aware junction reservations and distance-based passing rules. Walking agents follow sidewalk or crossing segments. Phase 2 uses scripted crash approaches, local emergency dispatch and approximate fire growth and suppression. Responders enter the selected road segment and use a scheduled arrival time. Overlapping scripted actors and ordinary traffic can clip. The scene does not model impact forces, damage, crowd navigation or calibrated real-world traffic volumes. Generated geometry can be replaced as art assets become available.
 
 See [architecture and integration points](docs/architecture.md) for the phase boundaries.

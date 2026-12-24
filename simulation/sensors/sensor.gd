@@ -9,6 +9,8 @@ var sensor_id: String
 var lens = Camera3D.new()
 var viewport = SubViewport.new()
 var shader = ShaderMaterial.new()
+var filter = ColorRect.new()
+var effects := false
 var pivot = Node3D.new()
 var home: Vector3
 var zoom := 1.0
@@ -18,6 +20,7 @@ var sequence := 0
 var next_tick := 0.0
 var pending: Array = []
 var buffer: Array = []
+var delivered: Array = []
 var output: Dictionary = {}
 var capture: Dictionary = {}
 var status := "Starting"
@@ -39,6 +42,8 @@ func setup(index: int, cfg: Dictionary, sim):
 	pivot.look_at(origin+Vector3(spec.aim[0],spec.aim[1],spec.aim[2]))
 	home = pivot.rotation
 	viewport.size = Vector2i(cfg.resolution[0],cfg.resolution[1])
+	viewport.msaa_3d = {1:Viewport.MSAA_DISABLED,2:Viewport.MSAA_2X,4:Viewport.MSAA_4X}[int(cfg.msaa)]
+	effects = cfg.sensor_effects
 	viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	viewport.world_3d = get_world_3d()
 	add_child(viewport)
@@ -48,7 +53,6 @@ func setup(index: int, cfg: Dictionary, sim):
 	lens.far = cfg.far_m
 	lens.cull_mask = 1
 	lens.current = true
-	var filter = ColorRect.new()
 	filter.size = viewport.size
 	shader.shader = OPTICS
 	shader.set_shader_parameter("profile",{"Low light":1,"Thermal proxy":2}.get(spec.type,0))
@@ -61,7 +65,7 @@ func setup(index: int, cfg: Dictionary, sim):
 	debug_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	debug_mesh.visible = false
 	adjust(0,0,1)
-	next_tick = index*0.65
+	next_tick = index*float(sim.hz)/(spec.fps*cfg.mounts.size())
 
 func build_mount(m):
 	var height = position.y
@@ -142,7 +146,7 @@ func sample(sim, abstract_mode: bool):
 	var wet = d.weather in ["Rain","Thunderstorm"]
 	var dark = clampf(1.0-sin((d.hour-6)*PI/12)*3.0,0,1)
 	sequence += 1
-	capture = {"sensor":sensor_id,"sequence":sequence,"tick":sim.tick,"hfov":lens.fov,
+	capture = {"run_id":sim.run_id,"sensor":sensor_id,"sequence":sequence,"tick":sim.tick,"hfov":lens.fov,
 		"pose":lens.global_transform,"resolution":viewport.size}
 	if abstract_mode:
 		var visibility = {"Clear":1.0,"Rain":0.8,"Fog":0.5,"Thunderstorm":0.6}[d.weather]
@@ -151,6 +155,12 @@ func sample(sim, abstract_mode: bool):
 		capture.detections = abstract_frame(sim.get_tree().get_nodes_in_group("sensor_candidates"),visibility)
 		store_capture()
 		return
+	# Bypass the screen copy and synthetic sensor degradation for clean RGB.
+	# Weather remains part of the scene in either mode.
+	filter.visible = wet or effects
+	capture.seconds = sim.seconds
+	capture.profile = spec.type if effects else "RGB"
+	shader.set_shader_parameter("effects",effects)
 	shader.set_shader_parameter("stamp",sim.seconds)
 	shader.set_shader_parameter("wet",1.0 if wet else 0.0)
 	shader.set_shader_parameter("darkness",dark)
@@ -179,10 +189,15 @@ func deliver(sim):
 	online = d.available("Network outage",spec.site)
 	if not powered or not online or manual_freeze:
 		pending.clear()
+		delivered.clear()
 		status = "Sensor offline" if not powered else ("Link down" if not online else "Frozen")
 		return
-	status = "Live" if output else "Starting"
+	status = "Live" if output and (output.has("detections") or not delivered.is_empty()) else "Starting"
 	while pending and (sim.tick-pending.front().tick)*1000 >= spec.latency_ms*sim.hz:
 		output = pending.pop_front()
 		status = "Live"
+		if output.has("image"):
+			delivered.append(output)
+			if delivered.size() > int(config.buffer_frames):
+				delivered.pop_front()
 		observation.emit(output)

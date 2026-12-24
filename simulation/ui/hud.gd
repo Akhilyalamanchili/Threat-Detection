@@ -31,12 +31,12 @@ func label(parent, pos: Vector2, text: String, size: int, color = "f5f6ed") -> L
 func _ready():
 	var left = panel(Vector2(28,26),Vector2(303,88))
 	label(left,Vector2(20,13),"N A G A R     /     DISTRICT  01",15,"75ead3")
-	place = label(left,Vector2(19,37),"Central junction",24)
+	place = label(left,Vector2(19,37),"Central junction",21)
 	var right = panel(Vector2(922,26),Vector2(490,88))
 	status = label(right,Vector2(20,12),"",16,"75ead3")
 	counters = label(right,Vector2(20,40),"",18)
 	var bar = panel(Vector2(123,824),Vector2(1194,50))
-	help = label(bar,Vector2(18,13),"1–4   Views       Drag   Orbit       Scroll   Zoom       WASD   Pan       Space   Pause       N   Step       ±   Speed       P   Panel       H   Hide",16)
+	help = label(bar,Vector2(18,13),"1–4   City      5–7   Follow      F   Next vehicle      Drag   Orbit      Scroll   Zoom      Space   Pause      ±   Speed      P   Panel      H   Hide",16)
 
 func update(sim, paused: bool, speed: float, view: String):
 	place.text = view

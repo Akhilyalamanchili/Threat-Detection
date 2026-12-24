@@ -23,7 +23,14 @@ func set_abstract(enabled: bool):
 		sensor.capture = {}
 		sensor.output = {}
 		sensor.buffer.clear()
+		sensor.delivered.clear()
+		sensor.status = "Starting"
 		sensor.next_tick = world.tick
+
+func toggle_effects():
+	for sensor in cameras:
+		sensor.effects = not sensor.effects
+	set_abstract(false)
 
 func update():
 	for sensor in cameras:

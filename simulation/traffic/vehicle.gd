@@ -25,6 +25,14 @@ var turn: Curve3D
 var travel := 0.0
 var lateral: float
 var changed := false
+var merge_from := 0.0
+var merge_progress := 1.0
+var headway: float
+var indicator := 0
+var braking := false
+var turn_limit := 7.5
+var rig
+var acceleration := 0.0
 var blocked := false
 var elevated := false
 var service := false
@@ -37,6 +45,7 @@ func _init(id: int, type: String, profile: float):
 	width = spec[1]
 	cruise = spec[2]*profile
 	accel = spec[3]*profile
+	headway = (1.5 if type in ["truck","bus"] else 1.15)/profile
 	sync_to_physics = false
 	add_to_group("sensor_candidates")
 	collision_layer = 2
@@ -48,10 +57,19 @@ func _init(id: int, type: String, profile: float):
 	add_child(collider)
 
 func drive(dt: float, free: float, limit: float) -> float:
-	var target = minf(limit, sqrt(2*4.0*maxf(0,free)))
-	speed = move_toward(speed,target,dt*(accel if speed < target else 5.0))
+	# Comfortable braking envelope, with a hard stop for sudden hazards.
+	var old = speed
+	var target = minf(limit,sqrt(2*3.15*maxf(0,free)))
+	var desired = clampf((target-speed)*2.1,-5.0,accel)
+	acceleration = move_toward(acceleration,desired,dt*7.0)
+	if speed > target and free < speed*speed/6.3+0.4:
+		acceleration = minf(acceleration,-3.2)
+	speed = maxf(0,speed+acceleration*dt)
 	var distance = minf(speed*dt,maxf(0,free))
 	speed = distance/dt
+	if speed < 0.01 and free < 0.02:
+		acceleration = 0.0
+	braking = old-speed > dt*0.45 or speed < 0.3
 	elapsed += dt
 	if speed < 0.2:
 		waiting += dt

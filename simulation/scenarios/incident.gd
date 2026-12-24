@@ -4,10 +4,13 @@ extends Node3D
 const Walker = preload("res://traffic/walkers.gd").Walker
 var actors: Array[Node3D] = []
 var plume: Array[MeshInstance3D] = []
+var plume_materials: Array[ShaderMaterial] = []
+static var turbulence: ImageTexture
 var beacons: Array[MeshInstance3D] = []
 var light: OmniLight3D
 var responder: Node3D
 var models
+var gears = {}
 
 static func roles(e: Dictionary) -> Array:
 	match e.kind:
@@ -63,7 +66,7 @@ func body(person: bool, uid: int) -> Node3D:
 		node.uid = uid
 		models.person(node)
 	else:
-		models.vehicle(node,"car",4.4,1.85,uid)
+		gears[node] = models.vehicle(node,"car",4.4,1.85,uid)
 	return node
 
 func build(e: Dictionary, assets):
@@ -75,16 +78,32 @@ func build(e: Dictionary, assets):
 		actors.append(body(list[i] == "person",e.id+i))
 	match e.kind:
 		"Building fire","Vehicle fire","Steam":
+			if not turbulence:
+				var noise = FastNoiseLite.new()
+				noise.frequency = 0.045
+				noise.fractal_octaves = 5
+				var img = noise.get_seamless_image(256,256)
+				img.generate_mipmaps()
+				turbulence = ImageTexture.create_from_image(img)
+			var quad = QuadMesh.new()
+			for smoke in [false,true]:
+				var mat = ShaderMaterial.new()
+				mat.shader = preload("res://scenarios/plume.gdshader")
+				mat.set_shader_parameter("turbulence",turbulence)
+				mat.set_shader_parameter("steam",e.kind == "Steam")
+				mat.set_shader_parameter("smoke",smoke)
+				plume_materials.append(mat)
 			for i in 32:
-				var smoke = i >= 14 or e.kind == "Steam"
-				var color = "e6f4fa65" if e.kind == "Steam" else "35343bb0"
-				if not smoke:
-					color = ["ff5317","ffab19","fff192"][i%3]
-				plume.append(piece(self,Vector3.ZERO,Vector3.ONE,color,true,not smoke))
+				var puff = MeshInstance3D.new()
+				puff.mesh = quad
+				puff.material_override = plume_materials[1 if i >= 14 or e.kind == "Steam" else 0]
+				puff.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				add_child(puff)
+				plume.append(puff)
 			if e.kind != "Steam":
 				light = OmniLight3D.new()
 				light.light_color = Color("ff751f")
-				light.omni_range = 17
+				light.omni_range = 11
 				light.position.y = 2.5
 				add_child(light)
 		"Road closure","Restricted entry":
@@ -121,7 +140,7 @@ func animate(e: Dictionary, wind: float):
 	if responder:
 		responder.visible = t >= 1
 		responder.collision_layer = 2 if responder.visible else 0
-		responder.position = e.mid-e.pos+Vector3(e.unit_x,0,-1.8)
+		move_vehicle(responder,e.mid-e.pos+Vector3(e.unit_x,0,-1.8),t)
 		for i in beacons.size():
 			beacons[i].visible = int(t*7)%2 == i
 	for i in actors.size():
@@ -162,19 +181,29 @@ func animate(e: Dictionary, wind: float):
 			var delta = p-a.position
 			if delta.length() > 0.001:
 				a.rotation.y = atan2(-delta.z,delta.x)
-			a.legs[0].rotation.z = 0 if delta.is_zero_approx() else sin(t*10+i)*0.48
-			a.legs[1].rotation.z = -a.legs[0].rotation.z
-		a.position = p
+			a.walk(0 if delta.is_zero_approx() else sin(t*10+i)*0.42)
+			a.position = p
+		else:
+			move_vehicle(a,p,t)
 	if light:
-		light.light_energy = (4+sin(t*18))*e.heat
+		light.light_energy = (1.6+0.38*sin(t*18))*e.heat
+	for mat in plume_materials:
+		mat.set_shader_parameter("age",t)
 	for i in plume.size():
 		plume[i].visible = e.heat > 0.01
 		if not plume[i].visible:
 			continue
 		var smoke = i >= 14 or not light
 		var u = fposmod(t*(0.26 if smoke else 1.1)+i*0.618,1)
-		var height = u*(14 if smoke else 3.6)*sqrt(e.heat)
-		var size = (1+u*1.5 if smoke else 0.82-u*0.66)*sqrt(e.heat)
+		var height = (u*13+1.25 if smoke else u*2.1)*sqrt(e.heat)
+		var size = (1.3+u*1.8 if smoke else 0.95-u*0.65)*sqrt(e.heat)
+		if smoke:
+			size *= 1.0-smoothstep(0.75,1.0,u)
 		var offset = wind*height*0.29 if smoke else 0.0
 		plume[i].position = Vector3(sin(i*7.8)*e.heat+offset,height+1,cos(i*3.8)*0.82)
-		plume[i].scale = Vector3(1.5,1.3 if smoke else 3.0,1.5)*size
+		plume[i].scale = Vector3(2.6 if smoke else 1.6,2.5 if smoke else 3.1,1.0)*maxf(0.001,size)
+
+func move_vehicle(node: Node3D, next: Vector3, age: float):
+	if age > 0 and node.position != next:
+		gears[node].rotate_wheels(node.position.distance_to(next))
+	node.position = next

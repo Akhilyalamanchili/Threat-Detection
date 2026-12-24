@@ -50,6 +50,7 @@ func offset(d: Vector3, lane: int) -> Vector3:
 
 func junction(k: Vector2i, d: Vector3, e: Vector3, lane: int, exit_lane: int) -> Curve3D:
 	var curve = Curve3D.new()
+	curve.bake_interval = 0.15
 	var c = world(k)
 	var a = c - d*STOP + offset(d,lane)
 	var b = c + e*STOP + offset(e,exit_lane)
@@ -58,14 +59,19 @@ func junction(k: Vector2i, d: Vector3, e: Vector3, lane: int, exit_lane: int) ->
 		var angle = atan2(-d.z,-d.x) + 0.45
 		var exit_angle = atan2(e.z,e.x) - 0.45
 		var arc = fposmod(exit_angle-angle, TAU)
-		curve.add_point(a)
-		for i in 21:
-			var t = angle + arc*i/20
-			curve.add_point(c + Vector3(cos(t),0,sin(t))*8.1)
-		curve.add_point(b)
+		curve.add_point(a,Vector3.ZERO,d*2.5)
+		var count = ceili(arc/0.36)
+		for i in count+1:
+			var t = angle+arc*i/count
+			var tangent = Vector3(-sin(t),0,cos(t))
+			var handle = 8.1*4.0/3.0*tan(arc/count/4)
+			curve.add_point(c+Vector3(cos(t),0,sin(t))*8.1,
+				-tangent*(2.6 if i==0 else handle),tangent*(2.6 if i==count else handle))
+		curve.add_point(b,-e*2.5)
 	else:
-		curve.add_point(a, Vector3.ZERO, d*7)
-		curve.add_point(b, -e*7)
+		var handle = absf((b-a).dot(d))*0.552285
+		curve.add_point(a,Vector3.ZERO,d*handle)
+		curve.add_point(b,-e*handle)
 	return curve
 
 # Closed internal links drain existing traffic. New paths exclude the link.

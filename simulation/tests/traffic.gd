@@ -13,6 +13,10 @@ func _initialize():
 
 func run():
 	var cfg = JSON.parse_string(FileAccess.get_file_as_string("res://config/district.json"))
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--seed="):
+			cfg.seed = int(arg.trim_prefix("--seed="))
+	print("Traffic seed ",int(cfg.seed))
 	var sim = Simulation.new()
 	root.add_child(sim)
 	sim.setup(cfg,false)
@@ -31,13 +35,12 @@ func run():
 	var conflicts = 0
 	var peak = 0
 	for t in 120*sim.hz:
-		var before = fleet.reserved.duplicate()
+		var before = fleet.reserved.duplicate(true)
 		sim.step()
 		for k in fleet.reserved:
-			if not before.has(k):
-				for v in fleet.cars:
-					if v.uid == fleet.reserved[k] and lights.light(k,v.direction.x != 0) != lights.GREEN:
-						violations += 1
+			for v in fleet.reserved[k]:
+				if v not in before.get(k,[]) and lights.light(k,v.direction.x != 0) != lights.GREEN:
+					violations += 1
 		if t%15 == 0:
 			peak = maxi(peak,fleet.metrics().stopped)
 			for p in sim.walkers.people:

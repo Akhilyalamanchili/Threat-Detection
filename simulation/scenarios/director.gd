@@ -159,6 +159,7 @@ func available(kind: String, site: int) -> bool:
 func update_effects():
 	var fleet = sim.fleet
 	fleet.speed_factor = [1.0,0.76,0.64,0.55][WEATHER.find(weather)]
+	fleet.dark = hour < 7 or hour >= 18 or weather != "Clear"
 	if hour < 6 or hour >= 19:
 		fleet.speed_factor *= 0.85
 	fleet.zones.clear()
@@ -201,12 +202,12 @@ func write(record: Dictionary):
 	if not logging:
 		return
 	if not log_file:
-		var path = "user://events-%s-%s.jsonl" % [int(Time.get_unix_time_from_system()),Time.get_ticks_usec()]
+		var path = "user://events-%s.jsonl" % sim.run_id
 		log_file = FileAccess.open(path,FileAccess.WRITE)
 		if not log_file:
 			push_error("Cannot open "+path)
 			return
-		log_file.store_line(JSON.stringify({"schema":1,"map":cfg}))
+		log_file.store_line(JSON.stringify({"schema":1,"run_id":sim.run_id,"map":cfg}))
 		print("Evaluator log ",ProjectSettings.globalize_path(path))
 	log_file.store_line(JSON.stringify(record))
 	log_file.flush()

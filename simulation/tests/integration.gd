@@ -19,6 +19,7 @@ func run():
 	var east = Vector2i.RIGHT
 	var first = sim.fleet.cars[0]
 	var initial = first.position
+	var wheel_start = first.rig.roll
 	await physics_frame
 	await physics_frame
 	var query = PhysicsRayQueryParameters3D.create(initial+Vector3.UP*10,initial-Vector3.UP,2)
@@ -29,6 +30,13 @@ func run():
 		sim.step()
 	var after = first.position
 	check(after != initial and sim.seconds == 1.0,"Clock motion")
+	check(first.rig.roll != wheel_start,"Rolling wheels")
+	for mode in 3:
+		scene.follow(mode)
+		check(scene.camera.position.is_finite() and scene.view == -3,"Vehicle camera")
+	var subject = scene.tracking.target
+	scene.follow(0,true)
+	check(scene.tracking.target != subject,"Vehicle selection")
 	scene.reset()
 	sim = scene.sim
 	check(sim.fleet.cars[0].position == initial,"Seed reset")
