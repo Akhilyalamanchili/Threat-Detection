@@ -4,9 +4,41 @@ Phase 1 provides the Godot city. Phase 2 adds synthetic incidents, response, wea
 
 ![Central junction in the running simulation](docs/central.png)
 
-## Run
+## Install and run
 
-From the repository root on Linux, run `./run.sh`. The launcher uses the local, Git-ignored `.tools/godot` if present. For a fresh checkout, install Godot 4.4.1 Standard and put `godot` on PATH, or run `GODOT=/absolute/path/to/godot ./run.sh`. You can also import `simulation/project.godot` in the editor and press F5.
+### Windows, macOS or Linux
+
+1. [Download the project ZIP](https://github.com/Akhilyalamanchili/Threat-Detection/archive/refs/heads/main.zip) and extract it. If you already cloned this repository, use your local copy.
+2. [Download Godot 4.4.1 Standard](https://godotengine.org/download/archive/4.4.1-stable/) for your operating system. Extract the download and open Godot. The project uses GDScript, so you can skip the .NET edition.
+3. In Godot’s Project Manager, click **Import** and select `simulation/project.godot` inside the extracted project. For the ZIP download, the full path ends in `Threat-Detection-main/simulation/project.godot`.
+4. Confirm the import, open the project and wait for the editor to finish loading. Press **F5** (**Run Project**).
+
+You should see moving traffic at the central junction. Press **5** to follow a vehicle or **C** to open the eight CCTV feeds.
+
+### Linux x86-64 terminal setup
+
+If you prefer the terminal, run these commands with Git, curl and unzip installed. They download Godot into the project’s local `.tools/` folder.
+
+```sh
+git clone https://github.com/Akhilyalamanchili/Threat-Detection.git
+cd Threat-Detection
+mkdir -p .tools
+curl -fL https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_linux.x86_64.zip -o .tools/godot.zip
+unzip -o .tools/godot.zip -d .tools
+mv .tools/Godot_v4.4.1-stable_linux.x86_64 .tools/godot
+chmod +x .tools/godot
+./run.sh
+```
+
+To start again, run `./run.sh` from the repository root. If you already have Godot installed on Linux or macOS, the launcher can use `godot` on your PATH when `.tools/godot` is absent. To select a specific executable, run `GODOT="/absolute/path/to/godot" ./run.sh`.
+
+### Troubleshooting
+
+- **Godot can’t find the project** — Extract the ZIP first and open the `simulation` folder to find `project.godot`.
+- **The launcher reports `godot: not found`** — Check that `.tools/godot` exists and is executable, or set `GODOT` as shown above.
+- **The camera wall runs slowly** — In [cameras.json](simulation/config/cameras.json), set `"resolution": [1280, 720]` and `"msaa": 2`, then restart the simulation. This also reduces the resolution of exported images.
+
+## Controls
 
 | Control | Action |
 | --- | --- |
