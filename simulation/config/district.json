@@ -1,0 +1,13 @@
+{
+  "seed": 1357,
+  "block_m": 96,
+  "vehicles": 76,
+  "pedestrians": 54,
+  "green_seconds": 16,
+  "vehicle_hz": 30,
+  "walk_hz": 10,
+  "roundabout": [1, 0],
+  "gates": [[-2,-1],[2,-1],[-2,0],[2,0],[-2,1],[2,1],[0,-2],[0,2]],
+  "park": [-1,0],
+  "hospital": [0,0]
+}
