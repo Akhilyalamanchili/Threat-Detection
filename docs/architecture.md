@@ -18,17 +18,22 @@ The executable project lives under `simulation/`. The repository root remains av
 | `world/pavement.gdshader`, `world/glazing.gdshader` | Textured asphalt, wet-weather response and lit windows |
 | `traffic/signals.gd` | Per-junction phase offsets and failure state |
 | `traffic/fleet.gd`, `traffic/vehicle.gd` | Spawn policy, nearby-vehicle checks, junction reservations, movement and trip measurements |
+| `world/gait.gd`, `world/motorcycle.gd` | Foot placement, articulated strides, rider posture and lean |
 | `traffic/walkers.gd` | Pedestrian timing, path endpoints and crossing permission |
 
 ## Clock and physics
 
-One step advances the integer tick, updates signal clocks, applies scenario commands and effects, moves vehicles, advances walkers on their configured divisor and emits `stepped(tick: int, seconds: float)`. Time is tick divided by vehicle frequency. Speed controls change the number of steps per physics callback. For offline evaluation, call `step()` explicitly. Rendering and physics queries run at engine frame boundaries, so multiple steps within one callback can share a rendered frame.
+One step advances the integer tick, updates signal clocks, applies scenario commands and effects, moves vehicles, checks pedestrian decisions on their configured divisor, moves walkers every tick and emits `stepped(tick: int, seconds: float)`. Time is tick divided by vehicle frequency. Speed controls change the number of steps per physics callback. For offline evaluation, call `step()` explicitly. Rendering and physics queries run at engine frame boundaries, so multiple steps within one callback can share a rendered frame.
 
 World units are metres. Y is up. Vehicle local +X is forward. Physics layer masks are 1 for static geometry, 2 for moving vehicles and 4 for pedestrians. The fleet writes vehicle poses. Animatable bodies allow physics queries. They do not solve dynamic crash response. Static collision geometry approximates major obstacles. Rendered pixels should drive visual occlusion tests.
 
 ## Traffic and rendering
 
 The fleet controller combines a speed-dependent following gap with the estimated stopping distance of the leader. Acceleration changes progressively except when a hard stop is required. A 22 m smoothstep moves vehicles between lanes. Both lanes participate in following checks during the merge. Waiting vehicles hold 2.4 m behind the start of the junction curve to leave clearance for long vehicles. The reservation dictionary maps each junction to an array of active vehicles. Opposing or adjacent straight lanes can proceed together. Turns and roundabout entries are exclusive.
+
+Pedestrians check signals and nearby hazards at walk_hz. Their root poses advance at vehicle_hz, with acceleration and bounded turns at path ends. The gait rig advances by actual travel distance. It solves the thigh and shin angles against a stance or swing target, and coordinates arm swing with the opposite leg. Scripted scenario walkers use the same rig while their event supplies the path.
+
+Roundabout approaches use lane-specific radii and tangent joins. A motorcycle slows for the circle. Its visual rig derives lean from speed and yaw rate, keeps the hands on the steering grips and lowers one boot as speed approaches zero. The collision body remains upright. Rider balance is an animation approximation.
 
 The running gear derives wheel rotation from distance and front-wheel steering from heading change. Brake lamps follow deceleration and stopping. Turn indicators follow merge and junction intent. The tracking camera uses terrain and traffic raycasts to adapt its framing. None of these display systems writes vehicle positions or changes the CCTV poses.
 

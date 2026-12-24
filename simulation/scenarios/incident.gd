@@ -11,6 +11,7 @@ var light: OmniLight3D
 var responder: Node3D
 var models
 var gears = {}
+var previous_age := 0.0
 
 static func roles(e: Dictionary) -> Array:
 	match e.kind:
@@ -178,13 +179,17 @@ func animate(e: Dictionary, wind: float):
 				p.x = sin(t*1.1)*5
 				p.z = sin(t*2.1)
 		if a is Walker:
+			if e.kind != "Pedestrian collision":
+				p.y = 0.14
 			var delta = p-a.position
 			if delta.length() > 0.001:
-				a.rotation.y = atan2(-delta.z,delta.x)
-			a.walk(0 if delta.is_zero_approx() else sin(t*10+i)*0.42)
+				a.face(delta,t-previous_age if t > 0 else 1.0)
+			if t > previous_age:
+				a.gait.advance(delta.length(),t-previous_age)
 			a.position = p
 		else:
 			move_vehicle(a,p,t)
+	previous_age = t
 	if light:
 		light.light_energy = (1.6+0.38*sin(t*18))*e.heat
 	for mat in plume_materials:

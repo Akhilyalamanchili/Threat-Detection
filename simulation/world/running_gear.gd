@@ -9,6 +9,8 @@ var roll := 0.0
 var steering := 0.0
 var last_state := -1
 var phase := 0.0
+var motorcycle
+var fork_lamps: Dictionary = {}
 
 func batch(shape: Mesh, count: int, unlit: bool) -> MultiMesh:
 	var node = MultiMeshInstance3D.new()
@@ -51,9 +53,15 @@ func setup(models, kind: String, length: float, width: float, diameter: float):
 		var x = length*0.5*(1 if front else -1)
 		var y = (0.91 if front else 0.7) if bike else (0.81 if kind=="auto" else 0.70)
 		var z = side*width*(0.394 if indicator else 0.265)
+		if bike:
+			x = 1.0 if front else -1.02
+			z = side*(0.17 if indicator else 0.065)
 		if kind == "car":
 			x *= 0.997 if not indicator else 0.981
-		lights.set_instance_transform(i,Transform3D(Basis.from_scale(Vector3(0.085,0.128,size)),Vector3(x,y,z)))
+		var mount = Transform3D(Basis.from_scale(Vector3(0.085,0.128,size)),Vector3(x,y,z))
+		lights.set_instance_transform(i,mount)
+		if bike and front:
+			fork_lamps[i] = motorcycle.fork.transform.affine_inverse()*mount
 	illuminate(false,false,0)
 
 func illuminate(brake: bool, dark: bool, signal_side: int):
@@ -75,6 +83,8 @@ func spin():
 		for j in 5:
 			var r = radius*[2.0,1.31,1.11,0.27,0.27][j]
 			var depth = [0.235,0.252,0.264,0.27,0.27][j]
+			if motorcycle:
+				depth *= 0.57
 			var basis = rotation*axis
 			var size = Vector3(r,depth,r)
 			if j >= 3:
@@ -89,6 +99,13 @@ func advance(v, distance: float, yaw: float, dt: float, dark: bool):
 		var desired = clampf(atan(yaw*v.length*0.65/distance),-0.55,0.55)
 		steering = move_toward(steering,desired,dt*1.8)
 		rotate_wheels(distance)
+	elif steering != 0:
+		steering = move_toward(steering,0.0,dt*1.8)
+		spin()
+	if motorcycle:
+		motorcycle.advance(v.speed,v.acceleration,yaw/dt,steering,dt)
+		for i in fork_lamps:
+			lights.set_instance_transform(i,motorcycle.fork.transform*fork_lamps[i])
 
 func rotate_wheels(distance: float):
 	roll = fposmod(roll-distance/radius,TAU)

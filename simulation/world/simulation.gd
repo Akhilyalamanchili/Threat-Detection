@@ -50,9 +50,10 @@ func step():
 	scenarios.step()
 	fleet.tick(1.0/hz)
 	if tick%walk_interval == 0:
-		walkers.tick(float(walk_interval)/hz)
+		walkers.decide()
 		if district:
 			district.update_lights(signals)
+	walkers.tick(1.0/hz)
 	stepped.emit(tick,seconds)
 
 func set_road_closed(a: Vector2i,b: Vector2i,closed: bool) -> bool:

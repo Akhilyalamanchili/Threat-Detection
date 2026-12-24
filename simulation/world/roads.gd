@@ -56,17 +56,21 @@ func junction(k: Vector2i, d: Vector3, e: Vector3, lane: int, exit_lane: int) ->
 	var b = c + e*STOP + offset(e,exit_lane)
 	if k == circle:
 		# Clockwise circulation around the central island.
-		var angle = atan2(-d.z,-d.x) + 0.45
-		var exit_angle = atan2(e.z,e.x) - 0.45
+		# Join the island tangentially from each lane. A single inner target
+		# makes outer-lane riders swerve inward and back in just a few metres.
+		var join = 0.74 if lane == 1 else 0.54
+		var radius = 9.45 if lane == 1 else 7.85
+		var angle = atan2(-d.z,-d.x) + join
+		var exit_angle = atan2(e.z,e.x) - join
 		var arc = fposmod(exit_angle-angle, TAU)
 		curve.add_point(a,Vector3.ZERO,d*2.5)
 		var count = ceili(arc/0.36)
 		for i in count+1:
 			var t = angle+arc*i/count
 			var tangent = Vector3(-sin(t),0,cos(t))
-			var handle = 8.1*4.0/3.0*tan(arc/count/4)
-			curve.add_point(c+Vector3(cos(t),0,sin(t))*8.1,
-				-tangent*(2.6 if i==0 else handle),tangent*(2.6 if i==count else handle))
+			var handle = radius*4.0/3.0*tan(arc/count/4)
+			curve.add_point(c+Vector3(cos(t),0,sin(t))*radius,
+				-tangent*(2.05 if i==0 else handle),tangent*(2.05 if i==count else handle))
 		curve.add_point(b,-e*2.5)
 	else:
 		var handle = absf((b-a).dot(d))*0.552285

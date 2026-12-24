@@ -161,7 +161,7 @@ func straight_step(v: Vehicle, dt: float):
 		var heavy = v.length > 6
 		v.turn_limit = 9.5 if out == d else (4.4 if heavy else 5.9)
 		if k == roads.circle:
-			v.turn_limit = 4.2 if heavy else 5.4
+			v.turn_limit = 3.8 if v.kind == "bike" else (4.2 if heavy else 5.4)
 		if line < 24:
 			v.indicator = int(signf(out.dot(roads.left(d))))
 		if go and line < 22:

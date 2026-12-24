@@ -23,7 +23,7 @@ From the repository root on Linux, run `./run.sh`. The launcher uses the local, 
 
 Press **5** to follow a moving vehicle, drag horizontally to orbit and scroll to zoom. Press **6** or **7** to keep the same vehicle in view from another angle. The observer switches targets when a vehicle leaves the district. Press **1** through **4** to return to free navigation. Use **H** for an unobstructed view.
 
-[See the vehicle and lighting previews](docs/vehicle-views.jpg)
+[Watch the pedestrian and motorcycle motion preview](docs/movement.mp4) · [See the vehicle and lighting previews](docs/vehicle-views.jpg)
 
 Watch the central crossing for a full 66-second cycle to see the pedestrian interval. The HUD counts active vehicles, all pedestrians, stopped vehicles and completed trips. Vehicles leave at boundaries and spawn as entry space permits.
 
@@ -84,14 +84,15 @@ Copy [district.json](simulation/config/district.json) and run `./run.sh -- --map
 - `roundabout` selects one junction. `park` and `hospital` select distinct blocks by their northwest grid corner, each coordinate from −2 to 1.
 - `vehicles` sets the target population from 0 to 250. `pedestrians` sets the population from 0 to 500. These are input bounds. High densities can saturate the roads or reduce performance.
 - `green_seconds` is at least 5. Each direction gets green, 3 s amber and 6 s clearance. A 16 s pedestrian interval follows both directions.
-- `vehicle_hz` is 20–120. `walk_hz` must be a positive divisor of it.
+- `vehicle_hz` is 20–120. `walk_hz` must be a positive divisor of it. This controls crossing and hazard decisions. Pedestrian position and gait update at the full simulation rate.
 
 ## Verify
 
-Run these three short checks from the root with Godot 4.4.1.
+Run these four short checks from the root with Godot 4.4.1.
 
 ```sh
 ./run.sh --headless --script res://tests/integration.gd
+./run.sh --headless --script res://tests/movement.gd
 ./run.sh --headless --script res://tests/scenarios.gd
 ./run.sh --headless --script res://tests/cameras.gd
 
@@ -103,7 +104,7 @@ Run these three short checks from the root with Godot 4.4.1.
 ./run.sh --script res://tests/benchmark.gd -- --capture
 ```
 
-The first three tests exit nonzero on failed checks. The benchmark opens a graphical window, warms up for 1.5 s and measures 400 frames in the central view at normal speed. Omit `-- --capture` to skip the four PNGs in the printed Godot user-data directory.
+The first four tests exit nonzero on failed checks. The movement test checks foot contact, walking speed, heading changes, rider balance at stops and roundabout banking. The benchmark opens a graphical window, warms up for 1.5 s and measures 400 frames in the central view at normal speed. Omit `-- --capture` to skip the four PNGs in the printed Godot user-data directory.
 
 The graphical frame test checks all eight raw feeds, exports a six-frame burst and a single PNG, compares exported RGB bytes with the sensor images and exercises the optional sensor effects. It leaves test captures in the captures directory.
 
@@ -115,10 +116,10 @@ Each run below covers 120 seconds at 30 simulation ticks per second on the defau
 
 | Seed | Trips completed | Pedestrian crossings | Vehicles changing lanes | Peak stopped |
 |---|---:|---:|---:|---:|
-| 1357 | 76 | 19 | 31 | 60 |
-| 305 | 60 | 27 | 27 | 63 |
-| 60 | 71 | 27 | 26 | 64 |
-| 913 | 64 | 26 | 24 | 59 |
+| 1357 | 73 | 19 | 31 | 61 |
+| 305 | 61 | 27 | 24 | 63 |
+| 60 | 66 | 27 | 29 | 64 |
+| 913 | 65 | 26 | 23 | 59 |
 
 All four runs passed the signal-entry check on every tick and the vehicle footprint and crossing conflict checks every 15 ticks. Sampling can miss brief contacts. These tests exercise ordinary traffic with scripted incidents disabled. In a short RTX 3050 Laptop GPU check, the monitor wall averaged approximately 72 display FPS with eight Full HD sensors running at their configured sample rates.
 

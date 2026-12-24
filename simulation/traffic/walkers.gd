@@ -8,16 +8,19 @@ class Walker extends AnimatableBody3D:
 	var crossing: bool
 	var moving := false
 	var pace: float
-	var stride := 0.0
-	var legs: Array = []
-	var arms: Array = []
+	var speed := 0.0
+	var goal_speed := 0.0
+	var gait
+	var retreating := false
 
-	func walk(swing: float):
-		if legs:
-			legs[0].rotation.z = swing
-			legs[1].rotation.z = -swing
-			arms[0].rotation.z = -swing*0.78
-			arms[1].rotation.z = swing*0.78
+	func face(d: Vector3,dt: float):
+		var angle = atan2(-d.z,d.x)
+		rotation.y = rotate_toward(rotation.y,angle,dt*5.4)
+
+	func reverse():
+		var old = finish
+		finish = start
+		start = old
 
 var people: Array[Walker] = []
 var signals
@@ -54,42 +57,67 @@ func setup(roads, lights, vehicles, assets, cfg: Dictionary):
 			p.finish = mid-side*8.7
 			p.position = p.start
 		else:
-			var offset = side*rng.randf_range(8.3,10.6)
+			var offset = side*rng.randf_range(8.45,10.52)+Vector3.UP*0.14
 			p.start = roads.world(edge[0])+d*13+offset
 			p.finish = roads.world(edge[1])-d*13+offset
 			p.position = p.start.lerp(p.finish,rng.randf())
 			p.moving = true
+			p.speed = p.pace
+			p.goal_speed = p.pace
+		p.face(p.finish-p.start,1.0)
 		if assets:
 			assets.person(p)
 		add_child(p)
 		people.append(p)
 
+func decide():
+	for p in people:
+		if p.crossing:
+			if not p.moving and signals.can_cross(p.junction) and not fleet.reserved.has(p.junction):
+				p.moving = true
+			p.goal_speed = p.pace if p.moving else 0.0
+			continue
+		var danger = INF
+		var closest = Vector3.ZERO
+		for hazard in hazards:
+			var distance = p.position.distance_to(hazard)
+			if distance < danger:
+				danger = distance
+				closest = hazard
+		# Hold at the safe end of the pavement instead of reversing into danger.
+		p.goal_speed = p.pace
+		if danger < 24 or (p.retreating and danger < 30):
+			if not p.retreating and p.finish.distance_to(closest) < p.start.distance_to(closest):
+				p.reverse()
+			p.retreating = true
+			p.goal_speed = 3.6
+		else:
+			p.retreating = false
+
 func tick(dt: float):
 	for p in people:
-		if not p.moving:
-			if not signals.can_cross(p.junction) or fleet.reserved.has(p.junction):
-				continue
-			p.moving = true
-		var pace = p.pace
-		if not p.crossing:
-			for hazard in hazards:
-				if p.position.distance_to(hazard) < 24:
-					pace = 3.6
-					if (p.finish-p.position).dot(hazard-p.position) > 0:
-						var previous = p.start
-						p.start = p.finish
-						p.finish = previous
-					break
-		var d = p.finish-p.position
-		p.rotation.y = atan2(-d.z,d.x)
-		p.position = p.position.move_toward(p.finish,pace*dt)
-		p.stride += dt*pace*6
-		p.walk(sin(p.stride)*0.42)
-		if p.position == p.finish:
-			var tmp = p.finish
-			p.finish = p.start
-			p.start = tmp
-			if p.crossing:
-				p.moving = false
-				p.walk(0.0)
-				crossings += 1
+		var delta = p.finish-p.position
+		var remaining = delta.length()
+		if remaining > 0.001:
+			p.face(delta,dt)
+		var goal = p.goal_speed
+		if p.moving and remaining < 0.001:
+			p.speed = 0
+			if not p.retreating:
+				p.reverse()
+				if p.crossing:
+					p.moving = false
+					p.goal_speed = 0
+					crossings += 1
+			goal = 0
+		# Wait for the body to turn before pushing off in the opposite direction.
+		if p.basis.x.dot(delta.normalized()) < 0.92:
+			goal = 0
+		var accel = 5.0 if p.retreating else 3.5
+		goal = minf(goal,sqrt(2*accel*remaining))
+		p.speed = move_toward(p.speed,goal,accel*dt)
+		var old = p.position
+		if goal > 0:
+			p.position = old.move_toward(p.finish,dt*p.speed)
+		if p.gait:
+			p.gait.advance(old.distance_to(p.position),dt)
