@@ -1,0 +1,11 @@
+#cameraAI{background:#0c1621;color:#edf6ff;border:1px solid #304457;border-radius:14px;width:min(1260px,92vw);max-height:90dvh;padding:0;font:14px/1.5 system-ui;touch-action:pan-y}
+#cameraAI::backdrop{background:#040d18cc}
+#cameraAI header{display:flex;align-items:center;gap:16px;padding:12px 18px;position:sticky;top:0;background:#142332;flex-wrap:wrap}
+#cameraAI strong{font-size:20px}
+#cameraAI span{color:#62e9cc}
+#cameraAI button{margin-left:auto;padding:9px 14px;border:0;border-radius:6px;background:#72e2cb;color:#092022;font-weight:bold;cursor:pointer}
+#cameraAI section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr));padding:16px;gap:12px}
+#cameraAI figure{margin:0;background:#192939;border-radius:7px;overflow:hidden}
+#cameraAI canvas{display:block;width:100%;background:#070f17}
+#cameraAI figcaption,#cameraAI footer{padding:8px 12px}
+#cameraAI footer{color:#adbdce;padding:0 18px 16px}
