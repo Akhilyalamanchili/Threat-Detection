@@ -53,6 +53,9 @@ func _ready():
 	sun.light_color = Color("ffe4be")
 	sun.light_energy = 0.47
 	sun.shadow_enabled = true
+	if OS.has_feature("web"):
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_split_1 = 0.35
 	sun.directional_shadow_max_distance = 195
 	sun.shadow_bias = 0.045
 	add_child(sun)
@@ -70,6 +73,7 @@ func _ready():
 	preset(0)
 
 func reset():
+	var resume_detection = not network or network.streaming
 	if sim:
 		sim.free()
 	sim = Simulation.new()
@@ -78,6 +82,7 @@ func reset():
 	network = preload("res://sensors/network.gd").new()
 	sim.add_child(network)
 	network.setup(sim)
+	network.streaming = network.streaming and resume_detection
 	monitors.reset()
 	sim.scenarios.started.connect(panel.show_event)
 	panel.index = 0
@@ -119,12 +124,32 @@ func orient():
 func _physics_process(_delta):
 	if paused:
 		return
+	sim.scenarios.wait_for_dispatch = network.monitor and network.streaming and not network.abstract_mode
+	panel.advance_tour()
 	fraction += SPEEDS[speed]
 	while fraction >= 1:
 		sim.step()
 		fraction -= 1
 
+var stream_time := 0.0
+var stream_folder := OS.get_environment("NAGAR_FEEDS")
+
+func publish_view(dt):
+	if stream_folder.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	stream_time -= dt
+	if stream_time > 0:
+		return
+	stream_time = 0.1
+	var image = get_viewport().get_texture().get_image()
+	if image == null or image.is_empty():
+		return
+	var target = stream_folder.path_join("simulation.jpg")
+	if image.save_jpg(target + ".tmp", 0.8) == OK:
+		DirAccess.rename_absolute(target + ".tmp", target)
+
 func _process(dt):
+	publish_view(dt)
 	var move = Vector3(Input.get_axis("ui_left","ui_right"),0,Input.get_axis("ui_up","ui_down"))
 	move += Vector3(int(Input.is_key_pressed(KEY_D))-int(Input.is_key_pressed(KEY_A)),0,int(Input.is_key_pressed(KEY_S))-int(Input.is_key_pressed(KEY_W)))
 	if view == -3:
@@ -133,7 +158,13 @@ func _process(dt):
 		center += move.rotated(Vector3.UP,yaw)*dt*radius*0.48
 		orient()
 	atmosphere.update(sim.scenarios,center)
-	network.update()
+	if OS.has_feature("web"):
+		if network.streaming:
+			network.stream(dt,monitors.selected if monitors.enlarged and monitors.board.visible else -1,monitors.board.visible)
+		elif monitors.board.visible:
+			network.update(monitors.selected if monitors.enlarged else -1)
+	else:
+		network.update()
 	monitors.update(dt)
 	ui_time -= dt
 	if ui_time <= 0:

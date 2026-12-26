@@ -22,3 +22,23 @@ NAGAR_CLIPS="$PWD/.phase4/pair" ./run.sh --script res://tests/handover.gd -- --w
 ```
 
 The development replay matched both subjects from C01 to C02 after 0.67 simulated seconds. This checks the pipeline under controlled conditions. Accuracy across the default district views has not been measured.
+
+## Phase 5.2 · Browser camera input
+
+With the Phase 4 dependencies and Godot 4.4.1 Web export templates installed, run from the project root:
+
+```sh
+mkdir -p .phase4/web
+.tools/godot --headless --path simulation --export-release Web
+.venv/bin/python -m phase4 --web 8766 --centre 8765 --full
+```
+
+Open one [simulation](http://127.0.0.1:8766/) and the [command centre](http://127.0.0.1:8765/) side by side. Keep the simulation visible so the browser continues rendering. Hover over **Browser** in the command centre to see its run ID. **Detection** toggles frame delivery. Abstract mode suspends pixel analysis.
+
+The browser sends sampled 640×360 RGB frames and camera calibration over loopback. The enlarged view renders at the configured camera resolution. Each camera has one pending frame slot on the server. Slow rendering or inference can cause gaps in tracking and missed events.
+
+## Hackathon build
+
+After exporting WebGL and installing the model weights, run `python deploy/package.py` from the repository root. The resulting `.phase4/nagar-demo.zip` includes the prebuilt client, model files, Python service and host configuration. See the [demo guide](../deploy/README.md) for startup and deployment.
+
+The [monitor](http://127.0.0.1:8766/monitor) shares the simulation port. Camera history tolerates a gap of 1.8 simulated seconds for the browser. LangGraph reviews camera observations, risk and simulated response. The built-in fallback creates reports without a language model. Run `.venv/bin/python -m unittest discover -s phase4 -t .` to check the pipeline, including the disputed fire and collision projection cases.

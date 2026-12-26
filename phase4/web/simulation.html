@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nagar · Live simulation</title>
+<link rel="stylesheet" href="/centre.css">
+<header><strong>Nagar</strong><span id="status">Connecting</span><span class="spacer"></span><a href="/">CCTV dashboard</a></header>
+<img id="city" alt="City simulation" hidden style="width:100%;height:calc(100dvh - 68px);object-fit:contain">
+<script>
+const city = document.getElementById('city')
+const status = document.getElementById('status')
+async function update(){
+  try{
+    const response = await fetch('/simulation.jpg',{cache:'no-store'})
+    if(!response.ok) throw Error()
+    const previous = city.src
+    city.src = URL.createObjectURL(await response.blob())
+    if(previous) URL.revokeObjectURL(previous)
+    city.hidden = false
+    status.textContent = 'Live simulation'
+  }catch{
+    status.textContent = 'Waiting for simulation'
+  }
+  setTimeout(update,100)
+}
+update()
+</script>
+</html>

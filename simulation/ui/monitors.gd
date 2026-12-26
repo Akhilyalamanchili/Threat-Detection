@@ -10,6 +10,7 @@ var legend: Label
 var selected := 0
 var enlarged := false
 var toggle: Button
+var analysis: Button
 var detail: Button
 var mode: Button
 var freeze: Button
@@ -20,6 +21,12 @@ var save_burst: Button
 var open_folder: Button
 var exporter = preload("res://sensors/export.gd").new()
 var expanded: TextureRect
+var signal_bar: Button
+var signal_camera := -1
+var signal_timer := 0.0
+var flagged := {}
+var checking := {}
+var network_status: Label
 
 func action(parent, title: String, p: Vector2, w: float, callback: Callable) -> Button:
 	var b = Button.new()
@@ -46,9 +53,28 @@ func setup(main):
 	host = main
 	add_child(exporter)
 	toggle = action(host.hud,"C    CCTV   /   %02d" % host.network.cameras.size(),Vector2(354,50),166,toggle_board)
+	if host.network.streaming:
+		analysis = action(host.hud,"Detection: on",Vector2(535,50),160,toggle_analysis)
+	if host.network.monitor:
+		action(host.hud,"Command centre",Vector2(710,50),190,open_monitor)
+	signal_bar = action(host.hud,"",Vector2(354,90),546,view_signal)
+	signal_bar.visible = false
+	signal_bar.size.y = 30
 	board = host.hud.panel(Vector2(348,128),Vector2(1064,676))
+	if OS.has_feature("web"):
+		var background = ColorRect.new()
+		background.color = Color("09141f")
+		host.hud.add_child(background)
+		background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		host.hud.move_child(background,0)
+		background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		background.visible = false
+		board.visibility_changed.connect(func(): background.visible = board.visible)
 	board.mouse_filter = Control.MOUSE_FILTER_STOP
 	board.visible = false
+	if OS.has_feature("web"):
+		# Keep the simulation running while only the CCTV viewports draw 3D.
+		board.visibility_changed.connect(func(): get_viewport().disable_3d = board.visible)
 	for i in host.network.cameras.size():
 		var cam = host.network.cameras[i]
 		var pin = action(host.hud,cam.sensor_id,Vector2.ZERO,56,open_camera.bind(i))
@@ -67,8 +93,15 @@ func setup(main):
 		var status = host.hud.label(tile,Vector2(222,180),"",13,"75ead3")
 		status.size.x = 109
 		status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		tiles.append({"tile":tile,"img":img,"title":title,"status":status,"seq":-1})
-	legend = host.hud.label(board,Vector2(724,459),"CAMERA NETWORK\n\nClick a feed to enlarge\nTab   Next camera     C   Close\nI J K L   Pan / tilt    [ ]   Zoom",15,"75ead3")
+		var badge = host.hud.label(tile,Vector2(12,7),"",14)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tag = StyleBoxFlat.new()
+		tag.bg_color = Color("08131def")
+		tag.set_content_margin_all(5)
+		badge.add_theme_stylebox_override("normal",tag)
+		tiles.append({"tile":tile,"img":img,"title":title,"status":status,"badge":badge,"seq":-1})
+	network_status = host.hud.label(board,Vector2(724,453),"",17,"75ead3")
+	legend = host.hud.label(board,Vector2(724,517),"Click to enlarge     Tab   Next feed\nI J K L   Pan / tilt     [ ]   Zoom\nC   Close CCTV",14,"c1d5e4")
 	large = image_box(board,Vector2(20,10),Vector2(1024,576))
 	large.visible = false
 	info = host.hud.label(board,Vector2(20,588),"",15,"75ead3")
@@ -84,11 +117,14 @@ func setup(main):
 	backdrop.size = Vector2(1440,900)
 	backdrop.color = Color.BLACK
 	host.hud.add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	expanded = image_box(host.hud,Vector2.ZERO,backdrop.size)
+	expanded.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	expanded.visibility_changed.connect(func(): backdrop.visible = expanded.visible)
 	expanded.mouse_filter = Control.MOUSE_FILTER_STOP
 	expanded.gui_input.connect(close_expanded)
 	expanded.visible = false
+	host.hud.move_child(signal_bar,-1)
 	display(false)
 
 func close_expanded(event: InputEvent):
@@ -117,8 +153,18 @@ func reset_textures():
 func reset():
 	if not board:
 		return
+	flagged.clear()
+	checking.clear()
+	signal_bar.hide()
 	reset_textures()
 	display(false)
+
+func open_monitor():
+	JavaScriptBridge.eval("window.open('/monitor','nagar-monitor')")
+
+func toggle_analysis():
+	host.network.streaming = not host.network.streaming
+	analysis.text = "Detection: on" if host.network.streaming else "Detection: off"
 
 func toggle_board():
 	expanded.visible = false
@@ -150,6 +196,7 @@ func display(single: bool):
 	for element in [info,large,detail,freeze,guides,save_one,save_burst,open_folder]:
 		element.visible = single
 	legend.visible = not single
+	network_status.visible = not single
 	mode.position.y = 626 if single else 600
 	effects.position.y = mode.position.y
 	refresh()
@@ -199,7 +246,62 @@ func key(code: int):
 				else:
 					toggle_board()
 
+func view_signal():
+	if signal_camera >= 0:
+		expanded.visible = false
+		open_camera(signal_camera)
+
+func update_signals():
+	var net = host.network
+	flagged.clear()
+	checking.clear()
+	var alerts = []
+	var faults = []
+	for cam in net.cameras:
+		if cam.status in ["Sensor offline","Link down","Frozen"]:
+			faults.append(cam)
+	if net.streaming and not net.abstract_mode:
+		for event in net.signals_received:
+			if host.sim.seconds-event.seconds > 12:
+				continue
+			alerts.append(event)
+			for source in event.sources:
+				flagged[source] = event
+			if host.sim.seconds-event.seconds <= 4:
+				for peer in event.notified:
+					checking[peer] = true
+	signal_camera = -1
+	signal_bar.visible = not alerts.is_empty() or not faults.is_empty()
+	if alerts:
+		var top = alerts[0]
+		for event in alerts:
+			if event.priority == "high":
+				top = event
+				break
+		signal_camera = int(top.sources[0].substr(1))-1
+		signal_bar.text = "%s   /   %s    ·    %s    ·    View feed" % [", ".join(top.sources),top.kind.capitalize(),top.status.capitalize()]
+	elif faults:
+		signal_camera = net.cameras.find(faults[0])
+		signal_bar.text = "%s   /   %s    ·    Check feed" % [faults[0].sensor_id,faults[0].status]
+	signal_bar.add_theme_color_override("font_color",Color("ffbe76"))
+	var summary = "%d camera reports   ·   %d faults" % [flagged.size(),faults.size()]
+	var status = "Monitoring %d cameras" % net.cameras.size()
+	if net.monitor:
+		if not net.streaming or net.abstract_mode:
+			status = "Detection paused"
+		elif net.feedback_time == 0:
+			status = "Connecting to monitor"
+		elif not host.paused and Time.get_ticks_msec()-net.feedback_time > 5000:
+			status = "Monitor disconnected"
+		else:
+			status = "Command centre connected"
+	network_status.text = status+"\n"+summary
+
 func update(dt: float):
+	signal_timer -= dt
+	if signal_timer <= 0:
+		update_signals()
+		signal_timer = 0.25
 	for i in markers.size():
 		var pos = host.network.cameras[i].global_position
 		var pin = markers[i]
@@ -235,14 +337,26 @@ func refresh():
 			continue
 		var cam = net.cameras[i]
 		var packet = cam.output
-		if packet and item.seq != packet.sequence:
+		if packet.has("texture"):
+			item.img.texture = packet.texture
+			item.seq = packet.sequence
+		elif packet and item.seq != packet.sequence:
 			var img = abstract_image(packet) if packet.has("detections") else packet.image
-			if item.img.texture and item.img.texture.get_format() == img.get_format():
+			if item.img.texture is ImageTexture and item.img.texture.get_format() == img.get_format() and Vector2i(item.img.texture.get_size()) == img.get_size():
 				item.img.texture.update(img)
 			else:
 				item.img.texture = ImageTexture.create_from_image(img)
 			item.seq = packet.sequence
 		var live = cam.status == "Live"
+		var warning = flagged.has(cam.sensor_id)
+		var requested = checking.has(cam.sensor_id)
+		item.badge.visible = warning or requested or not live
+		item.badge.text = cam.status if not live else "Checking nearby alert"
+		if warning and live:
+			item.badge.text = flagged[cam.sensor_id].kind.capitalize()
+		var tint = Color("ff967e") if warning or not live else Color("ffda89")
+		item.badge.add_theme_color_override("font_color",tint)
+		item.tile.get_theme_stylebox("panel").border_color = tint if item.badge.visible else Color("335165")
 		item.img.modulate = Color.WHITE if live else Color("82878c")
 		item.title.text = cam.sensor_id+"   "+cam.spec.name
 		item.status.text = ("RGB" if cam.spec.type == "Thermal proxy" and not cam.effects else cam.spec.type) if live else cam.status

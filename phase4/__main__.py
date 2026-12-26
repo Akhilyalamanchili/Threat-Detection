@@ -85,6 +85,7 @@ def main():
     parser = argparse.ArgumentParser(description="Nagar camera agents")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--live", type=Path)
+    source.add_argument("--web", type=int, metavar="PORT", help="Serve the WebGL simulation and receive CCTV frames")
     source.add_argument("--replay", type=Path, nargs="+", metavar="frames.jsonl")
     parser.add_argument("--models", type=Path, default=Path(".tools/models"))
     parser.add_argument(
@@ -101,7 +102,12 @@ def main():
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("YOLO_CONFIG_DIR", str(Path(".phase4/config").resolve()))
+    if args.web:
+        os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
     from .centre import Centre
+    from .review import Summaries, workflow
+    review = workflow()
+    summaries = Summaries(args.out)
     from .temporal import Video
     from .vision import Camera, Models
 
@@ -123,11 +129,24 @@ def main():
     if args.fire:
         engines.append("Fire and smoke")
     models = Models(args.models, args.pose, args.fire)
+    if args.web:
+        import torch
+
+        # Ultralytics resets the CPU pool when each predictor first selects its device.
+        # Warm them before capping inference threads so the browser has CPU time.
+        list(models.detect(np.zeros((360, 640, 3), dtype=np.uint8)))
+        torch.set_num_threads(2)
+        cv2.setNumThreads(1)
     centre = Centre(args.out, args.centre) if args.centre is not None else None
     if centre:
-        centre.mode = "Live" if args.live else "Replay"
+        centre.web_port = args.web
+        centre.mode = "Browser" if args.web else "Live" if args.live else "Replay"
         centre.models = engines
-    frames = live(args.live, args.out, centre) if args.live else replay(args.replay)
+    if args.web:
+        from .web_feed import browser_frames
+        frames = browser_frames(args.web, centre)
+    else:
+        frames = live(args.live, args.out, centre) if args.live else replay(args.replay)
     run = None
     retired = set()
     print("Camera agents ready", flush=True)
@@ -142,7 +161,8 @@ def main():
             retired.add(run)
             run = meta["run_id"]
             board = Board(GRAPH)
-            cameras = {key: Camera() for key in GRAPH}
+            # One skipped cycle of eight browser feeds takes about 1.52 seconds.
+            cameras = {key: Camera(max_gap=1.8 if args.web else 1.0) for key in GRAPH}
         agent = cameras[meta["camera"]]
         if meta["seconds"] <= agent.last:
             continue
@@ -163,7 +183,7 @@ def main():
                     )
         insights = video.update(meta, image) if video else {}
         if centre:
-            centre.observe(meta, image, tracks, insights, links)
+            centre.observe(meta, image, tracks, insights, links, list(board.receive(meta)))
         if args.verbose:
             print(
                 meta["camera"],
@@ -175,16 +195,10 @@ def main():
             report = board.report(meta, *event)
             if report:
                 report["analysis"] = insights
-                summary = report["kind"].replace("_", " ")
-                source_names = ", ".join(report["sources"])
-                report["description"] = (
-                    f"Possible {summary} observed by {source_names} at {meta['seconds']:.1f} simulated seconds."
-                )
-                if insights:
-                    report["description"] += (
-                        f" Activity estimate {insights['activity'].lower()}. Motion error {insights['anomaly_ratio']:.2f} times the baseline threshold."
-                    )
+                result = review.invoke({"report": report})
+                report.update(description=result["description"], priority=result["urgency"], unit=result["unit"])
                 save_report(args.out, report, image)
+                summaries.submit(report)
                 if centre:
                     centre.alert(report)
     if centre:

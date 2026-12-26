@@ -21,8 +21,10 @@ class Centre:
         self.faults = {}
         self.events = deque(maxlen=200)
         self.links = deque(maxlen=30)
+        self.messages = deque(maxlen=80)
         self.run = None
         self.mode = "Starting"
+        self.web_port = None
         self.models = []
         log = folder / "alerts.jsonl"
         if log.exists():
@@ -59,7 +61,10 @@ class Centre:
         )
 
     def resource(self, path):
-        if path in ("/", "/centre.css", "/centre.js"):
+        if path == "/simulation.jpg":
+            frame = self.folder.parent / "feeds" / "simulation.jpg"
+            return "image/jpeg", frame.read_bytes() if frame.exists() else None
+        if path in ("/", "/simulation.html", "/centre.css", "/centre.js"):
             name = "index.html" if path == "/" else path[1:]
             mime = {"html": "text/html", "js": "text/javascript", "css": "text/css"}[
                 name.split(".")[-1]
@@ -75,8 +80,10 @@ class Centre:
                         "detections": list(self.detections),
                         "events": list(self.events),
                         "links": list(self.links),
+                        "messages": list(self.messages),
                         "faults": self.faults,
                         "mode": self.mode,
+                        "web_port": self.web_port,
                         "models": self.models,
                         "run": self.run,
                         "now": time.time(),
@@ -102,7 +109,7 @@ class Centre:
                 return "image/jpeg", file.read_bytes()
         return None, None
 
-    def observe(self, meta, image, tracks, insights, links=()):
+    def observe(self, meta, image, tracks, insights, links=(), messages=()):
         scale = 960 / image.shape[1]
         preview = cv2.resize(image, (960, round(image.shape[0] * scale)))
         for track in tracks:
@@ -127,12 +134,19 @@ class Centre:
                 self.frames.clear()
                 self.detections.clear()
                 self.links.clear()
+                self.messages.clear()
                 self.run = meta["run_id"]
                 self.faults = {
                     c: f for c, f in self.faults.items() if f["run_id"] == self.run
                 }
             cam = meta["camera"]
+            if "faults" in meta:
+                self.faults = {
+                    camera: dict(camera=camera, kind=kind, run_id=self.run)
+                    for camera, kind in meta["faults"].items()
+                }
             self.links.extendleft(links)
+            self.messages.extendleft(messages)
             self.frames[cam] = encoded
             for track in tracks:
                 self.detections.appendleft(dict(
@@ -160,6 +174,40 @@ class Centre:
             else:
                 self.faults[event["camera"]] = event
 
+    def orders(self, meta):
+        with self.lock:
+            return [
+                {key: event[key] for key in ("run_id", "id", "unit", "location_xz", "seconds")}
+                for event in self.events
+                if event["run_id"] == meta["run_id"] and event.get("unit")
+                and event.get("location_xz") and event["status"] == "corroborated"
+                and 0 <= meta["seconds"] - event["seconds"] <= 8
+            ]
+
     def alert(self, event):
         with self.lock:
             self.events.appendleft(event)
+            message = dict(id=event["id"], sender=event["camera"],
+                           seconds=event["seconds"], kind=event["kind"])
+            if event["notified"]:
+                self.messages.appendleft(dict(message, action="check", recipients=event["notified"]))
+            peers = [c for c in event["sources"] if c != event["camera"]]
+            if peers:
+                self.messages.appendleft(dict(message, action="matched", recipients=peers))
+
+    def signals(self, meta):
+        with self.lock:
+            seen = set()
+            active = []
+            for event in self.events:
+                if event["run_id"] != meta["run_id"] or event["id"] in seen:
+                    continue
+                if not 0 <= meta["seconds"] - event["seconds"] <= 12:
+                    continue
+                seen.add(event["id"])
+                active.append({key: event[key] for key in (
+                    "id", "kind", "sources", "priority", "seconds", "notified", "status"
+                )})
+                if len(active) == 8:
+                    break
+            return active

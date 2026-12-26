@@ -11,6 +11,16 @@ from .agents import Track, ground
 from .threats import VEHICLES, lane
 
 
+def flame_source(point, near_vehicle):
+    # In Nagar, vehicle fires start on carriageways and building fires off-road.
+    road = lane(point) if point is not None else None
+    if near_vehicle or (road and abs(road[1]) < 6.8):
+        return "vehicle_fire"
+    if point is None or road:
+        return "fire"
+    return "building_fire"
+
+
 def project(meta, points):
     rel = np.asarray(points) - meta["location_m"]
     x, y, z = Rotation.from_quat(meta["rotation_xyzw"]).inv().apply(rel).T
@@ -173,7 +183,7 @@ class Scene:
             # Retain the observed source as the smoke obscures a vehicle.
             kind = next(
                 (k for _, origin, k in self.flames if abs(origin - x) < w),
-                "vehicle_fire" if near else "building_fire",
+                flame_source(ground(meta, rect), near),
             )
             self.flames.append((now, x, kind))
             flag(kind, rect, 0.5)

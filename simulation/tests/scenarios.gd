@@ -55,5 +55,25 @@ func run():
 	sim.step()
 	check(d.active.size() == Director.TYPES.size(),"Catalog startup")
 	check(not d.available("Sensor outage",Director.TYPES.find("Sensor outage")%6),"Fault hook")
+	var fire = d.active[0]
+	fire.departure = 7.0
+	fire.arrival = 12.0
+	var order = {"id":"test","seconds":sim.seconds+1,"location_xz":[fire.pos.x,fire.pos.z],"unit":"Fire engine"}
+	d.dispatch(order)
+	check(fire.departure == fire.age and fire.arrival == fire.age+5.0,"Camera dispatch")
+	d.dispatch(order)
+	check(fire.arrival == fire.age+5.0,"Duplicate dispatch")
+	host.panel.reset_run()
+	d = host.sim.scenarios
+	d.logging = false
+	host.panel.toggle_tour()
+	for name in Director.TYPES:
+		host.panel.advance_tour()
+		host.sim.step()
+		check(d.active.size() == 1 and d.active[0].kind == name,"Sequence: "+name)
+		if d.active:
+			d.finish(d.active[0])
+	host.panel.advance_tour()
+	check(host.panel.next_scenario == -1,"Sequence complete")
 	print("Scenario smoke test: ","FAIL" if failed else "PASS")
 	quit(1 if failed else 0)

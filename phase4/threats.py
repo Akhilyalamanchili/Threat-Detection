@@ -28,6 +28,17 @@ def movement(path, seconds):
     return tuple((a - b) / (t - start) for a, b in zip(p, q))
 
 
+def converging(p, v, q, w):
+    # Constant-velocity closest approach in metres and simulated seconds.
+    dx, dz = q[0] - p[0], q[1] - p[1]
+    vx, vz = v[0] - w[0], v[1] - w[1]
+    relative = vx * vx + vz * vz
+    if relative < 36 or hypot(dx, dz) < 5:
+        return False
+    t = (dx * vx + dz * vz) / relative
+    return 0.4 <= t <= 2 and hypot(dx - vx * t, dz - vz * t) < 1.8
+
+
 def unique(items):
     kept = []
     for item in sorted(items, key=lambda pair: pair[0].id):
@@ -144,6 +155,12 @@ class Threats:
                 earlier = [s for s in path if 0.6 <= now - s[0] <= 1.4]
                 if earlier and 8 < hypot(*movement(earlier, 0.8)) < 34 and speed < 3:
                     flag("sudden_braking", (t, p))
+
+        moving = [(t, p, movement(self.paths[t.id], 0.9)) for t, p in cars
+                  if 3 < speeds[t.id] < 34 and len(self.paths[t.id]) >= 3]
+        for (a, p, v), (b, q, w) in combinations(moving, 2):
+            if converging(p, v, q, w):
+                flag("collision_risk", (a, p), 0.15)
 
         stopped = [
             (t, p)

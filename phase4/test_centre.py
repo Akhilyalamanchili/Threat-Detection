@@ -14,6 +14,36 @@ from .test_agents import frame, obj
 
 
 class CentreTests(unittest.TestCase):
+    def test_peer_signals_and_reset(self):
+        with TemporaryDirectory() as d, patch("phase4.centre.ThreadingHTTPServer"), patch("phase4.centre.Thread"):
+            centre = Centre(Path(d), 8765)
+            board = Board(GRAPH)
+            image = np.zeros((100, 100, 3), np.uint8)
+            meta = frame(1)
+            centre.observe(meta, image, [], {})
+            event = ("vehicle_fire", obj(), (48, -5), 0.8)
+            first = board.report(meta, *event)
+            centre.alert(first)
+            self.assertEqual(centre.messages[0]["action"], "check")
+            self.assertFalse(list(board.receive(frame(0, "C02"))))
+            self.assertFalse(list(board.receive(frame(2, "C08"))))
+            peer = frame(2, "C02")
+            centre.observe(peer, image, [], {}, messages=list(board.receive(peer)))
+            self.assertFalse(list(board.receive(peer)))
+            self.assertEqual(centre.messages[0]["action"], "received")
+            self.assertEqual(centre.signals(peer)[0]["status"], "candidate")
+            centre.alert(board.report(peer, *event))
+            self.assertEqual(centre.messages[0]["action"], "matched")
+            self.assertEqual(centre.signals(peer)[0]["sources"], ["C01", "C02"])
+            self.assertFalse(centre.signals(frame(15)))
+            reset = dict(frame(0), run_id="next", faults={"C04":"Link down"})
+            centre.observe(reset, image, [], {})
+            self.assertFalse(centre.messages)
+            self.assertFalse(centre.signals(reset))
+            self.assertEqual(centre.faults["C04"]["kind"], "Link down")
+            centre.observe(dict(reset, faults={}), image, [], {})
+            self.assertFalse(centre.faults)
+
     def test_evidence_and_upgrades(self):
         with (
             TemporaryDirectory() as d,

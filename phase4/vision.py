@@ -50,7 +50,8 @@ class Models:
 
 
 class Camera:
-    def __init__(self):
+    def __init__(self, max_gap=1.0):
+        self.max_gap = max_gap
         self.trackers = {}
         self.temporal = Temporal()
         self.view = None
@@ -58,12 +59,12 @@ class Camera:
 
     def process(self, meta, detections, image):
         view = (meta["rotation_xyzw"], meta["hfov_deg"], meta["profile"])
-        if self.view != view or meta["seconds"] - self.last > 1:
+        if self.view != view or meta["seconds"] - self.last > self.max_gap:
             self.trackers.clear()
             self.threats = Threats()
             self.scene = Scene()
             self.causes = []
-            self.temporal = Temporal()
+            self.temporal = Temporal(self.max_gap)
         self.view, self.last = view, meta["seconds"]
         tracks = []
         for name, result in detections:

@@ -30,7 +30,8 @@ def ground(meta, box):
 
 
 class Temporal:
-    def __init__(self):
+    def __init__(self, max_gap=1.0):
+        self.max_gap = max_gap
         self.history = {}
         self.upright = {}
         self.falling = set()
@@ -54,7 +55,7 @@ class Temporal:
             start, last, anchor, count, total = self.history.get(
                 key, (now, now, point, 0, 0)
             )
-            if now - last > 1 or (point and anchor and dist(point, anchor) > 2):
+            if now - last > self.max_gap or (point and anchor and dist(point, anchor) > 2):
                 start, anchor, count, total = now, point, 0, 0
             if (point is None) != (anchor is None):
                 start, anchor, count, total = now, point, 0, 0
@@ -84,6 +85,8 @@ class Incident:
     votes: dict = field(default_factory=dict)
     announced: set = field(default_factory=set)
     boxes: dict = field(default_factory=dict)
+    labels: dict = field(default_factory=dict)
+    requests: dict = field(default_factory=dict)
 
 
 FIRE_LEVEL = {"smoke": 1, "fire": 2, "vehicle_fire": 3, "building_fire": 3}
@@ -103,6 +106,16 @@ class Board:
         for inbox in self.inboxes.values():
             inbox.intersection_update(ids)
 
+    def receive(self, meta):
+        """A peer acknowledges a request only when it processes a fresh frame."""
+        cam, now = meta["camera"], meta["seconds"]
+        for incident in self.active:
+            request = incident.requests.get(cam)
+            if request and now >= request[1]:
+                sender, _ = incident.requests.pop(cam)
+                yield dict(id=incident.id, sender=cam, recipients=[sender],
+                           kind=incident.kind, seconds=now, action="received")
+
     def report(self, meta, kind, track, point, score):
         cam, now = meta["camera"], meta["seconds"]
         self.expire(now)
@@ -110,7 +123,7 @@ class Board:
             related = (
                 kind in FIRE_LEVEL
                 and incident.kind in FIRE_LEVEL
-                and FIRE_LEVEL[kind] != FIRE_LEVEL[incident.kind]
+                and kind != incident.kind
             )
             if (incident.kind != kind and not related) or abs(now - incident.last) > 4:
                 continue
@@ -130,27 +143,43 @@ class Board:
             if point is None or incident.location is None:
                 if cam not in incident.votes:
                     continue
-            elif dist(point, incident.location) > 6:
-                continue
+            else:
+                # Two viewpoints can place the base of the same flame at
+                # opposite ends of a vehicle. Keep the tighter gate for other events.
+                vehicle_peer = cam not in incident.votes and kind == incident.kind == "vehicle_fire"
+                if dist(point, incident.location) > (8 if vehicle_peer else 6):
+                    continue
             break
         else:
             incident = Incident(kind, point, now)
             self.active.append(incident)
 
+        observed = kind
         upgrade = FIRE_LEVEL.get(kind, 0) > FIRE_LEVEL.get(incident.kind, 0)
         if upgrade:
             incident.kind = kind
             incident.location = point
+        incident.labels[cam] = observed
         kind = incident.kind
         incident.last = max(now, incident.last)
         incident.boxes[cam] = track.box
         incident.votes[cam] = (track.id, score, now)
-        for peer in self.neighbours[cam]:
-            self.inboxes[peer].add(incident.id)
         if cam in incident.announced and not upgrade:
             return None
         incident.announced.add(cam)
-        votes = {c: v for c, v in incident.votes.items() if incident.last - v[2] <= 4}
+        notified = []
+        for peer in self.neighbours[cam]:
+            inbox = self.inboxes[peer]
+            if peer not in incident.announced and (incident.id not in inbox or upgrade):
+                incident.requests[peer] = (cam, now)
+                notified.append(peer)
+            inbox.add(incident.id)
+        window = 6 if kind in FIRE_LEVEL else 4
+        votes = {c: v for c, v in incident.votes.items() if incident.last - v[2] <= window}
+        labels = {c: incident.labels[c] for c in votes}
+        conflict = {"vehicle_fire", "building_fire"}.issubset(labels.values())
+        if conflict:
+            kind = "fire"
         confirmed = len(votes) >= 2
         # Rank for review, not a calibrated probability.
         confidence = min(
@@ -168,8 +197,10 @@ class Board:
             "global_id": track.global_id,
             "box": track.box,
             "location_xz": point,
-            "notified": self.neighbours[cam],
+            "notified": notified,
             "sources": sorted(votes),
+            "observations": labels,
+            "conflict": conflict,
             "status": "corroborated" if confirmed else "candidate",
             "priority": "high"
             if confirmed

@@ -36,6 +36,9 @@ func _ready():
 	status = label(right,Vector2(20,12),"",16,"75ead3")
 	counters = label(right,Vector2(20,40),"",18)
 	var bar = panel(Vector2(123,824),Vector2(1194,50))
+	if OS.has_feature("web"):
+		right.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT,Control.PRESET_MODE_KEEP_SIZE,28)
+		bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM,Control.PRESET_MODE_KEEP_SIZE,26)
 	help = label(bar,Vector2(18,13),"1–4   City      5–7   Follow      F   Next vehicle      Drag   Orbit      Scroll   Zoom      Space   Pause      ±   Speed      P   Panel      H   Hide",16)
 
 func update(sim, paused: bool, speed: float, view: String):

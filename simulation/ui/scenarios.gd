@@ -16,6 +16,8 @@ var message: Label
 var play: Button
 var focus: Button
 var index := 0
+var tour: Button
+var next_scenario := -1
 
 func button(title: String, x: int, y: int, w: int, action: Callable, primary := false) -> Button:
 	var b = Button.new()
@@ -76,8 +78,28 @@ func setup(main):
 	focus = button("View next",18,525,129,focus_next)
 	play = button("Replay",155,525,129,replay)
 	button("Reset run",18,572,266,reset_run)
-	main.hud.label(card,Vector2(18,627),"Events start on the next tick",14,"a5b9c7")
+	tour = button("Run all scenarios",18,619,266,toggle_tour)
+	tour.tooltip_text = "Run every scenario in sequence at the selected severity, rotating through the district."
 	refresh()
+
+func toggle_tour():
+	if next_scenario >= 0:
+		next_scenario = -1
+	else:
+		next_scenario = 0
+		host.paused = false
+	refresh()
+
+func advance_tour():
+	var d = host.sim.scenarios
+	if next_scenario < 0 or host.paused or d.active or d.pending:
+		return
+	if next_scenario == Director.TYPES.size():
+		next_scenario = -1
+		return
+	kind.select(next_scenario)
+	d.schedule(kind.text,(site.selected+next_scenario)%Director.SITES.size(),severity.selected+1)
+	next_scenario += 1
 
 func trigger():
 	var d = host.sim.scenarios
@@ -90,6 +112,7 @@ func apply_weather():
 	refresh()
 
 func reset_run():
+	next_scenario = -1
 	host.reset()
 	host.preset(0)
 	weather.select(0)
@@ -98,6 +121,7 @@ func reset_run():
 	refresh()
 
 func replay():
+	next_scenario = -1
 	var commands = host.sim.scenarios.history.duplicate(true)
 	host.reset()
 	host.preset(0)
@@ -123,6 +147,7 @@ func show_event(e: Dictionary):
 
 func refresh():
 	var d = host.sim.scenarios
+	tour.text = "Run all scenarios" if next_scenario < 0 else "Stop sequence    %d / %d" % [next_scenario,Director.TYPES.size()]
 	summary.text = "%s    %02d:%02d    %s" % [d.weather,int(d.hour),int(d.hour*60)%60,"Cycling" if d.cycle else ""]
 	active.text = "%d ACTIVE     %d QUEUED" % [d.active.size(),d.pending.size()]
 	play.disabled = d.history.is_empty()
@@ -137,4 +162,6 @@ func refresh():
 	var state = ""
 	if e.response:
 		state = e.response+(" on scene" if e.arrived else " en route")
+		if e.age < e.departure:
+			state = e.response+" awaiting dispatch"
 	message.text = "#%d  %s  ·  %ds\n%s\n%s" % [e.id,e.kind,ceili(e.duration-e.age),Director.SITES[e.site],state]

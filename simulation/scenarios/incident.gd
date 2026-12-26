@@ -139,7 +139,7 @@ func build(e: Dictionary, assets):
 func animate(e: Dictionary, wind: float):
 	var t = e.age
 	if responder:
-		responder.visible = t >= 1
+		responder.visible = t >= e.departure
 		responder.collision_layer = 2 if responder.visible else 0
 		move_vehicle(responder,e.mid-e.pos+Vector3(e.unit_x,0,-1.8),t)
 		for i in beacons.size():

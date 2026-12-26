@@ -29,6 +29,7 @@ var manual_freeze := false
 var online := true
 var powered := true
 var blurred := false
+var preview_only := false
 var debug_mesh = MeshInstance3D.new()
 
 func setup(index: int, cfg: Dictionary, sim):
@@ -135,8 +136,22 @@ func abstract_frame(candidates: Array, visibility: float) -> Array:
 			detections.append({"class":"person" if actor.collision_layer == 4 else "vehicle","pixel":pixel})
 	return detections
 
+func set_preview_size(thumbnail: bool):
+	if thumbnail == preview_only:
+		return
+	preview_only = thumbnail
+	capture = {}
+	var size = Vector2i(640,360) if thumbnail else Vector2i(config.resolution[0],config.resolution[1])
+	viewport.size = size
+	filter.size = size
+	pending.clear()
+	buffer.clear()
+	delivered.clear()
+	output = {}
+	next_tick = 0
+
 func sample(sim, abstract_mode: bool):
-	if not powered or manual_freeze or not capture.is_empty() or sim.tick < next_tick:
+	if not powered or (OS.has_feature("web") and not online) or manual_freeze or not capture.is_empty() or sim.tick < next_tick:
 		return
 	var period = float(sim.hz)/spec.fps
 	next_tick += (floor((sim.tick-next_tick)/period)+1)*period
@@ -172,7 +187,17 @@ func sample(sim, abstract_mode: bool):
 func read_pixels():
 	if capture.is_empty():
 		return
-	capture.image = viewport.get_texture().get_image()
+	if preview_only:
+		capture.texture = viewport.get_texture()
+	else:
+		if OS.has_feature("web"):
+			# Give WebGL time to finish rendering before copying pixels for the archive.
+			var sequence_id = capture.sequence
+			await get_tree().process_frame
+			if capture.get("sequence") != sequence_id:
+				return
+			capture.texture = viewport.get_texture()
+		capture.image = viewport.get_texture().get_image()
 	store_capture()
 
 func store_capture():
@@ -192,7 +217,7 @@ func deliver(sim):
 		delivered.clear()
 		status = "Sensor offline" if not powered else ("Link down" if not online else "Frozen")
 		return
-	status = "Live" if output and (output.has("detections") or not delivered.is_empty()) else "Starting"
+	status = "Live" if output and (output.has("detections") or output.has("texture") or not delivered.is_empty()) else "Starting"
 	while pending and (sim.tick-pending.front().tick)*1000 >= spec.latency_ms*sim.hz:
 		output = pending.pop_front()
 		status = "Live"

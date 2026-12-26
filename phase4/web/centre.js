@@ -3,7 +3,7 @@ const names = ['Central junction','Hospital road','Lake Park','Eastern circle','
 const label = s => s.replaceAll('_',' ').replace(/^./, c => c.toUpperCase())
 const ids = names.map((_,i) => 'C0'+(i+1))
 const reviewed = id => localStorage.getItem('review-'+id)==='yes'
-let selected=null,filter='All',state,signature='',wall=false
+let selected=null,filter='All',state,signature='',wall=true
 function el(tag,text,cls){
   const node=document.createElement(tag)
   node.textContent=text
@@ -16,11 +16,13 @@ function image(node,src){
 for(const [index,cam] of ids.entries()){
   const button=el('button','')
   button.id=cam
-  button.append(el('img',''),el('span',cam+'  '+names[index]))
+  button.append(el('img',''),el('span',cam+'  '+names[index]),el('b','','tag'))
   button.onclick=()=>{selected=cam;wall=false;render()}
   $('strip').append(button)
   $('cameraFilter').append(new Option(cam,cam))
 }
+const networkSummary=el('div','','networkSummary')
+$('strip').append(networkSummary)
 let snapshot=null,historySignature=''
 $('pause').onclick=()=>{
   snapshot=snapshot?null:state?.detections
@@ -51,6 +53,87 @@ function history(){
   $('observations').replaceChildren(body)
 }
 $('wall').onclick=()=>{wall=!wall;render()}
+let audioContext, soundEnabled=false, lastSignals=null, currentRun, messageSignature=''
+$('sound').onclick=async()=>{
+  if(!soundEnabled){
+    audioContext??=new AudioContext()
+    await audioContext.resume()
+    chime()
+  }
+  soundEnabled=!soundEnabled
+  $('sound').textContent=soundEnabled?'Sound on':'Sound off'
+  $('sound').setAttribute('aria-pressed',soundEnabled)
+}
+function chime(){
+  for(const [offset,hz] of [[0,660],[0.16,880]]){
+    const start=audioContext.currentTime+offset
+    const tone=audioContext.createOscillator()
+    const gain=audioContext.createGain()
+    tone.frequency.value=hz
+    gain.gain.setValueAtTime(0.001,start)
+    gain.gain.exponentialRampToValueAtTime(0.08,start+0.015)
+    gain.gain.exponentialRampToValueAtTime(0.001,start+0.22)
+    tone.connect(gain).connect(audioContext.destination)
+    tone.start(start)
+    tone.stop(start+0.23)
+  }
+}
+function showMessages(){
+  const next=JSON.stringify(state.messages)
+  if(next===messageSignature)return
+  messageSignature=next
+  $('messages').replaceChildren()
+  $('messageCount').textContent=state.messages.length
+  if(!state.messages.length)$('messages').append(el('p','Waiting for a camera to request a second view.','blank'))
+  const verbs={check:'Check requested',received:'Request received',matched:'Corroborated'}
+  for(const msg of state.messages){
+    const row=el('button','','message '+msg.action)
+    const route=msg.sender+' → '+msg.recipients.join(', ')
+    row.append(el('b',route),el('small',msg.seconds.toFixed(1)+'s'),el('span',verbs[msg.action]+' · '+label(msg.kind)))
+    row.title='View '+msg.sender
+    row.onclick=()=>$(msg.sender).click()
+    $('messages').append(row)
+  }
+}
+function showSignals(active){
+  const latest=new Map()
+  const now=Math.max(0,...Object.values(state.cameras).map(row=>row.seconds))
+  for(const event of state.events){
+    if(event.run_id===state.run&&!latest.has(event.id))latest.set(event.id,event)
+  }
+  const recent=[...latest.values()].filter(e=>now-e.seconds<=12&&!reviewed(e.id))
+  recent.sort((a,b)=>Number(b.priority==='high')-Number(a.priority==='high'))
+  const faultIds=Object.keys(state.faults)
+  const signals=new Set([...faultIds.map(id=>id+state.faults[id].kind),...recent.map(e=>e.id+e.status+e.priority)])
+  if(soundEnabled&&lastSignals&&[...signals].some(id=>!lastSignals.has(id)))chime()
+  lastSignals=signals
+  const top=recent[0]
+  const fault=faultIds[0]
+  const text=top?label(top.kind)+' · '+top.sources.join(' + ')+' · '+label(top.status)
+    :fault?fault+' · '+label(state.faults[fault].kind)
+    :active?active+' of 8 cameras updating':'Waiting for camera frames'
+  const level=top?.priority==='high'?'High priority':top?'Review':fault?'Feed fault':active?'Monitoring':'Standby'
+  $('signal').className=top||fault?'attention':''
+  if($('signalState').textContent!==level)$('signalState').textContent=level
+  if($('signalText').textContent!==text)$('signalText').textContent=text
+  $('inspect').hidden=!top&&!fault
+  $('inspect').onclick=()=>top?detail(top):$(fault).click()
+  for(const id of ids){
+    const event=recent.find(e=>e.sources.includes(id))
+    const request=state.messages.find(m=>m.action==='check'&&now-m.seconds<=4&&m.recipients.includes(id)&&recent.some(e=>e.id===m.id))
+    const button=$(id)
+    const tag=button.querySelector('.tag')
+    button.classList.toggle('alert',!!event)
+    button.classList.toggle('checking',!event&&!!request)
+    tag.textContent=state.faults[id]?.kind|| (event?label(event.kind):request?'Check from '+request.sender:button.classList.contains('live')?'Live':state.cameras[id]?'Last frame':'Waiting')
+  }
+  const matching=recent.filter(event=>event.status==='corroborated').length
+  networkSummary.replaceChildren(
+    el('b','Network status'), el('span',active+' / 8 cameras updating'),
+    el('span',recent.length+' recent alerts · '+matching+' corroborated'),
+    el('span',faultIds.length+' feed faults',faultIds.length?'warn':'')
+  )
+}
 $('expand').onclick=()=>$('stage').requestFullscreen()
 $('close').onclick=()=>$('detail').close()
 for(const button of document.querySelectorAll('[data-filter]')){
@@ -126,8 +209,17 @@ function showLinks(){
 }
 function render(){
   if(!state)return
+  if(currentRun!==state.run){
+    currentRun=state.run
+    if(lastSignals)lastSignals=new Set()
+  }
   if(!selected)selected=Object.keys(state.cameras).sort()[0]
   $('mode').textContent=state.mode
+  if(state.web_port){
+    $('simulation').href=location.pathname==='/monitor'?'/':'http://127.0.0.1:'+state.web_port+'/'
+    $('simulation').target='nagar-city'
+    $('mode').title=state.run?'Run '+state.run:'Waiting for browser frames'
+  }
   $('clock').textContent=new Date().toLocaleTimeString()
   $('engines').textContent=state.models.join('   ·   ')
   document.querySelector('main').classList.toggle('wall',wall)
@@ -157,6 +249,8 @@ function render(){
     }
   }
   $('online').textContent=active+' / 8 updating'
+  showSignals(active)
+  showMessages()
   showLinks()
   history()
   incidents()
@@ -166,6 +260,10 @@ async function refresh(){
     state=await (await fetch('/state')).json()
     render()
   }catch{
+    $('signalState').textContent='Disconnected'
+    $('signalText').textContent='Waiting for the command centre'
+    $('signal').className='attention'
+    $('inspect').hidden=true
     $('mode').textContent='Disconnected'
     $('stamp').textContent='Last frame'
     $('online').textContent='No updates'

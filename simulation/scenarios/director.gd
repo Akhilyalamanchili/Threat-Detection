@@ -28,6 +28,8 @@ var hour := 12.0
 var cycle := false
 var wind := 1.0
 var serial := 0
+var wait_for_dispatch := false
+var dispatched := {}
 var demand_boost := 0
 var log_file: FileAccess
 var logging := true
@@ -78,7 +80,7 @@ func step():
 		if e.age >= e.duration:
 			finish(e)
 			continue
-		e.unit_x = lerpf(-31,-5,clampf((e.age-1)/(e.arrival-1),0,1))
+		e.unit_x = lerpf(-31,-5,clampf((e.age-e.departure)/(e.arrival-e.departure),0,1))
 		if e.response != "" and not e.arrived and e.age >= e.arrival:
 			e.arrived = true
 			report(e,"arrived")
@@ -95,6 +97,25 @@ func step():
 		if e.visual:
 			e.visual.animate(e,wind)
 	update_effects()
+
+func dispatch(order):
+	if dispatched.has(order.id):
+		return
+	var point = Vector2(order.location_xz[0], order.location_xz[1])
+	var closest = null
+	var distance := 12.0
+	for e in active:
+		if e.response != order.unit or e.age >= e.departure or order.seconds < float(e.tick)/sim.hz:
+			continue
+		var gap = Vector2(e.pos.x,e.pos.z).distance_to(point)
+		if gap < distance:
+			closest = e
+			distance = gap
+	if closest:
+		dispatched[order.id] = true
+		closest.arrival -= closest.departure - closest.age
+		closest.departure = closest.age
+		report(closest,"dispatched")
 
 func begin(cmd: Dictionary):
 	serial += 1
@@ -124,9 +145,11 @@ func begin(cmd: Dictionary):
 		response = "Ambulance"
 	elif kind not in BENIGN and kind not in FAULTS:
 		response = "Police"
+	# The ordinary response timer takes over if no matching camera order arrives.
+	var departure = 7.0 if wait_for_dispatch else 1.0
 	var e = {"id":serial,"kind":kind,"site":cmd.site,"severity":cmd.severity,"tick":sim.tick,
 		"origin":k,"pos":pos,"mid":mid,"age":0.0,"duration":12+6*cmd.severity,
-		"response":response,"arrival":8.0-cmd.severity,"arrived":false,"impact":false,
+		"response":response,"departure":departure,"arrival":departure+7.0-cmd.severity,"arrived":false,"impact":false,
 		"heat":0.55,"spread":1 if kind in FIRES else 0,"visual":null,"closed":false,"actors":[]}
 	if kind in ["Wrong way","Speeding"]:
 		e.duration = 2.8
@@ -177,7 +200,7 @@ func update_effects():
 			continue
 		var stop = e.kind in CLOSE or e.kind in CRASHES or e.kind in ["Vehicle fire","Illegal parking","Stalled car","Wrong way","Sudden braking"]
 		var limit = 1.8 if e.kind == "Congestion" else 5.0
-		e.unit_x = lerpf(-31,-5,clampf((e.age-1)/(e.arrival-1),0,1))
+		e.unit_x = lerpf(-31,-5,clampf((e.age-e.departure)/(e.arrival-e.departure),0,1))
 		if e.response != "" and not e.arrived:
 			limit = 2.5
 		fleet.zones.append({"center":e.pos,"radius":22+5*e.severity,"limit":limit,
