@@ -1,5 +1,7 @@
 # Nagar · Threat Detection
 
+[Open the live simulation](https://akhilyalamanchili.github.io/Threat-Detection/) and select **Camera AI** to see all eight simulated feeds with browser-based object, fire and smoke detection. The site loads its models automatically. **Detection** pauses or resumes analysis. For tracking, collaborative incident review and evidence capture, use the Python service below.
+
 Phase 1 provides the Godot city. Phase 2 adds synthetic incidents, response, weather, replay and evaluator logs for cooperative camera experiments. Phase 3 adds eight simulated CCTV feeds. The synthetic district uses left-hand traffic and procedural models inspired by Indian streets. No camera feeds or trained models are required.
 
 [Phase 4 camera agents](docs/phase4.md) add optional Python detection, tracking, incident review and evidence capture. Run `./phase4/setup.sh` once, then `./phase4/run.sh` and open [the local command centre](http://127.0.0.1:8765).

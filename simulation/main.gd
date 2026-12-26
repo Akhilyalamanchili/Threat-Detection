@@ -124,7 +124,7 @@ func orient():
 func _physics_process(_delta):
 	if paused:
 		return
-	sim.scenarios.wait_for_dispatch = network.monitor and network.streaming and not network.abstract_mode
+	sim.scenarios.wait_for_dispatch = network.monitor and not network.browser_ai and network.streaming and not network.abstract_mode
 	panel.advance_tour()
 	fraction += SPEEDS[speed]
 	while fraction >= 1:

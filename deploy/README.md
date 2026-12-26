@@ -30,3 +30,17 @@ Vision and tracking models run on the host. The browser renders the city. LangGr
 A corroborated report can release a matching simulated unit within 12 metres of the estimated point. The scenario timer releases the unit after seven simulated seconds if no matching report arrives. No external emergency service is contacted.
 
 Reports work offline after installation. To add local narration, set NAGAR_OLLAMA_MODEL to an installed text model before starting the server. Ollama must be reachable at 127.0.0.1:11434 from the Python process. Only structured observations are submitted. Reopen the incident to see a completed summary. An unavailable model leaves the deterministic report in place.
+
+## GitHub Pages
+
+The static site runs two ONNX detectors in a browser worker. Open **Camera AI** to see annotated frames. Model files and the runtime add about 31 MiB before compression. Camera frames stay in the tab. Tracking, agent messages, dispatch based on corroboration and saved evidence require the Python service.
+
+To rebuild from the repository root, install Godot 4.4.1 with Web export templates at the standard location, place its executable at .tools/godot and install npm and uv. Run the following commands and publish the contents of .phase4/pages at the root of the gh-pages branch.
+
+```sh
+sh phase4/setup.sh
+uv pip install --python .venv/bin/python onnx==1.17.0
+mkdir -p .phase4/web
+.tools/godot --headless --path simulation --export-release Web
+sh deploy/pages.sh .phase4/pages
+```

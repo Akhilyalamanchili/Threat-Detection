@@ -56,7 +56,7 @@ func setup(main):
 	if host.network.streaming:
 		analysis = action(host.hud,"Detection: on",Vector2(535,50),160,toggle_analysis)
 	if host.network.monitor:
-		action(host.hud,"Command centre",Vector2(710,50),190,open_monitor)
+		action(host.hud,"Camera AI",Vector2(710,50),190,open_monitor)
 	signal_bar = action(host.hud,"",Vector2(354,90),546,view_signal)
 	signal_bar.visible = false
 	signal_bar.size.y = 30
@@ -160,7 +160,7 @@ func reset():
 	display(false)
 
 func open_monitor():
-	JavaScriptBridge.eval("window.open('/monitor','nagar-monitor')")
+	JavaScriptBridge.eval("window.nagarFeed.local ? window.nagarFeed.open() : window.open('/monitor','nagar-monitor')")
 
 func toggle_analysis():
 	host.network.streaming = not host.network.streaming
@@ -289,6 +289,8 @@ func update_signals():
 	if net.monitor:
 		if not net.streaming or net.abstract_mode:
 			status = "Detection paused"
+		elif net.browser_ai:
+			status = net.browser_ai.status
 		elif net.feedback_time == 0:
 			status = "Connecting to monitor"
 		elif not host.paused and Time.get_ticks_msec()-net.feedback_time > 5000:

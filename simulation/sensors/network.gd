@@ -8,6 +8,7 @@ var headless := false
 var streaming := false
 var monitor := false
 var compress := false
+var browser_ai
 var elapsed := 0.0
 var endpoint := ""
 const Exporter = preload("res://sensors/export.gd")
@@ -25,6 +26,8 @@ func setup(sim):
 		streaming = true
 		monitor = JavaScriptBridge.eval("window.nagarFeed.monitor === true")
 		compress = JavaScriptBridge.eval("window.nagarFeed.compress === true")
+		if JavaScriptBridge.eval("window.nagarFeed.local === true"):
+			browser_ai = JavaScriptBridge.get_interface("nagarFeed")
 		endpoint = JavaScriptBridge.eval("window.location.origin") + "/frame"
 		for camera in cameras:
 			var request = HTTPRequest.new()
@@ -86,6 +89,10 @@ func send_frame(packet, request):
 	else:
 		image = packet.texture.get_image()
 	image.convert(Image.FORMAT_RGB8)
+	if browser_ai:
+		browser_ai.submit(packet.sensor,Marshalls.raw_to_base64(image.save_jpg_to_buffer(0.86)))
+		last_sent[packet.sensor] = packet.seconds
+		return
 	var metadata = Exporter.describe(packet,image)
 	metadata.faults = {}
 	for cam in cameras:
