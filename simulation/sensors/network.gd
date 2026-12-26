@@ -15,6 +15,12 @@ func setup(sim):
 		add_child(sensor)
 		sensor.setup(i,cfg,sim)
 		cameras.append(sensor)
+	if not OS.get_environment("NAGAR_FEEDS").is_empty():
+		var bridge = preload("res://sensors/bridge.gd").new()
+		bridge.folder = OS.get_environment("NAGAR_FEEDS")
+		add_child(bridge)
+		for camera in cameras:
+			camera.observation.connect(bridge.enqueue)
 
 func set_abstract(enabled: bool):
 	abstract_mode = enabled

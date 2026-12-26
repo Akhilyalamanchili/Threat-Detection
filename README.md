@@ -2,6 +2,10 @@
 
 Phase 1 provides the Godot city. Phase 2 adds synthetic incidents, response, weather, replay and evaluator logs for cooperative camera experiments. Phase 3 adds eight simulated CCTV feeds. The synthetic district uses left-hand traffic and procedural models inspired by Indian streets. No camera feeds or trained models are required.
 
+[Phase 4 camera agents](docs/phase4.md) add optional Python detection, tracking, incident review and evidence capture. Run `./phase4/setup.sh` once, then `./phase4/run.sh` and open [the local command centre](http://127.0.0.1:8765).
+
+[Phase 5.1 cross-camera tracking](docs/phase5.md) adds shared track IDs and camera handovers to the same command centre.
+
 ![Central junction in the running simulation](docs/central.png)
 
 ## Install and run
@@ -102,7 +106,7 @@ These are synthetic, unlabeled images. For supervised training, annotate visible
 3. Choose weather, time and wind, then click **Apply**. **Cycle** advances a full day in four simulated minutes. Rain and storms wet the road and slow traffic. Fog reduces visibility. The storm includes lightning flashes.
 4. **Replay** rebuilds the original map and runs this session's commands at their original simulation ticks, including the initial wait. **Reset run** discards this command list. Logs remain on disk.
 
-The 23 choices cover fires, collisions, unusual driving, stalled or parked cars, closures, congestion, flooding, signal failures, pedestrian and crowd scenarios, two benign controls (steam and a bus queue) and two future subsystem outage flags. **Random** chooses a seeded event type for the selected site. Severity affects local response, event duration or size depending on the event.
+The 23 choices cover fires, collisions, unusual driving, stalled or parked cars, closures, congestion, flooding, signal failures, pedestrian and crowd scenarios, two benign controls (steam and a bus queue) and two camera and network outages. **Random** chooses a seeded event type for the selected site. Severity affects local response, event duration or size depending on the event.
 
 The terminal prints the evaluator log path when the first command runs. On Linux the default folder is `~/.local/share/godot/app_userdata/Nagar - Urban simulation/`. Each run writes a separate JSON Lines file. See [integration details](docs/architecture.md) for timing and fields.
 

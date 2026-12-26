@@ -1,3 +1,7 @@
 .godot/
 *.log
 .tools/
+
+.venv/
+__pycache__/
+.phase4/

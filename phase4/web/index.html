@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nagar · Command centre</title>
+<link rel="stylesheet" href="/centre.css">
+</head>
+<body>
+<header>
+<svg width="34" height="34" viewBox="0 0 34 34" fill="none" stroke="currentColor" stroke-width="3"><path d="M3 12V4h8M23 4h8v8M31 22v8h-8M11 30H3v-8"/><circle cx="17" cy="17" r="7"/></svg>
+<strong>Nagar</strong><span class="subtitle">Command centre</span>
+<span class="spacer"></span><span id="mode">Connecting</span><time id="clock"></time>
+</header>
+<main>
+<section>
+<div class="bar"><h1 id="name">Camera wall</h1><span class="spacer"></span><button id="wall">All cameras</button><button id="expand" title="Full screen" aria-label="Full screen">⛶</button></div>
+<div id="stage"><img id="mainFeed" alt=""><span id="empty">Waiting for camera frames</span><div id="stamp"></div></div>
+<div id="stats"></div>
+<div class="bar"><h2>Camera network</h2><span class="spacer"></span><span id="online"></span></div>
+<div id="strip"></div>
+<div id="engines"></div>
+<div class="bar"><h2>Detection history</h2><span id="total"></span><span class="spacer"></span>
+<select id="cameraFilter" aria-label="Filter detections by camera"><option value="">All cameras</option></select>
+<button id="pause" aria-pressed="false">Pause</button></div>
+<div id="history"><table>
+<thead><tr><th>Time</th><th>Camera</th><th>Detection</th><th>Track</th><th>Global ID</th><th>Confidence</th></tr></thead>
+<tbody id="observations"></tbody>
+</table></div>
+</section>
+<aside>
+<div class="bar"><h2>Warnings &amp; incidents</h2><span class="spacer"></span><span id="pending"></span></div>
+<div class="filters"><button data-filter="All" aria-pressed="true">All</button><button data-filter="High">High priority</button><button data-filter="Open">Unreviewed</button></div>
+<div id="faults"></div>
+<details id="handover"><summary>Camera links <span id="linkCount">0</span></summary><div id="links"></div></details><div id="list"></div>
+</aside>
+</main>
+<dialog id="detail"><div class="bar"><h2 id="title"></h2><span class="spacer"></span><button id="close" aria-label="Close">×</button></div>
+<img id="evidence" alt="Original camera evidence">
+<div id="description"></div><div id="sources"></div>
+<div class="bar"><a id="download" download>Download evidence</a><span class="spacer"></span><button id="review"></button></div>
+</dialog>
+<script src="/centre.js"></script>
+</body></html>

@@ -35,13 +35,8 @@ func encode(path: String, packets: Array) -> int:
 		error = image.save_png(path.path_join(filename))
 		if error != OK:
 			return error
-		var pose: Transform3D = packet.pose
-		var q = pose.basis.get_rotation_quaternion()
-		var metadata = {"run_id":packet.run_id,"file":filename,"camera":packet.sensor,"sequence":packet.sequence,
-			"tick":packet.tick,"seconds":packet.seconds,"profile":packet.profile,
-			"width":image.get_width(),"height":image.get_height(),"hfov_deg":packet.hfov,
-			"location_m":[pose.origin.x,pose.origin.y,pose.origin.z],
-			"rotation_xyzw":[q.x,q.y,q.z,q.w]}
+		var metadata = describe(packet,image)
+		metadata.file = filename
 		manifest.store_line(JSON.stringify(metadata))
 		manifest.flush()
 		if manifest.get_error() != OK:
@@ -61,3 +56,12 @@ func _process(_dt):
 func _exit_tree():
 	if worker.is_started():
 		worker.wait_to_finish()
+
+static func describe(packet: Dictionary, image: Image) -> Dictionary:
+	var pose: Transform3D = packet.pose
+	var q = pose.basis.get_rotation_quaternion()
+	return {"run_id":packet.run_id,"camera":packet.sensor,"sequence":packet.sequence,
+		"tick":packet.tick,"seconds":packet.seconds,"profile":packet.profile,
+		"width":image.get_width(),"height":image.get_height(),"hfov_deg":packet.hfov,
+		"location_m":[pose.origin.x,pose.origin.y,pose.origin.z],
+		"rotation_xyzw":[q.x,q.y,q.z,q.w]}

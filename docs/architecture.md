@@ -1,6 +1,6 @@
 # Simulation boundaries
 
-The executable project lives under `simulation/`. The repository root remains available for future Python services and the monitoring application.
+The executable project lives under `simulation/`. The optional [Phase 4 Python service](phase4.md) lives in `phase4/`. The bridge in `simulation/sensors/bridge.gd` subscribes to delivered image observations.
 
 | Module | Owns |
 | --- | --- |

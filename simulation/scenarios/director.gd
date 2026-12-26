@@ -102,6 +102,8 @@ func begin(cmd: Dictionary):
 	var k = ORIGINS[cmd.site]
 	var mid = sim.roads.world(k)+Vector3.RIGHT*sim.roads.spacing/2
 	var pos = mid+Vector3(0,0,-5.4)
+	if kind == "Illegal parking":
+		pos.z = mid.z-7.8 # Straddles the no-parking curb instead of the travel lane.
 	if kind in WALKING:
 		pos.z = mid.z-9.6
 	if kind in ["Building fire","Steam"]:
